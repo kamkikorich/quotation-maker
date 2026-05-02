@@ -343,12 +343,12 @@ class QuotationApp {
     }
 
     numberToWords(num) {
-        const ones = ['','satu','dua','tiga','empat','lima','enam','tujuh','lapan','sembilan','sepuluh','sebelas'];
-        const teens = (n) => ones[n];
+        const ones = ['','satu','dua','tiga','empat','lima','enam','tujuh','lapan','sembilan','sepuluh','sebelas',
+                      'dua belas','tiga belas','empat belas','lima belas','enam belas','tujuh belas','lapan belas','sembilan belas'];
         const tens = (n) => {
+            if (n <= 19) return ones[n];
             const t = Math.floor(n / 10);
             const u = n % 10;
-            if (t === 1) return teens(n);
             return (['','','dua','tiga','empat','lima','enam','tujuh','lapan','sembilan'][t] || '') + ' puluh' + (u ? ' ' + ones[u] : '');
         };
         const hundreds = (n) => {
