@@ -1,604 +1,951 @@
-// Global Variables
-let companyLogoData = null;
-let itemCounter = 0;
+/**
+ * Quotation Maker Pro v2.0
+ * Core Engine — modular, persistent, premium
+ */
 
-// Initialize the application
-document.addEventListener('DOMContentLoaded', function() {
-    // Set default date to today
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById('quotationDate').value = today;
-    
-    // Set default validity (30 days from today)
-    const validDate = new Date();
-    validDate.setDate(validDate.getDate() + 30);
-    document.getElementById('validUntil').value = validDate.toISOString().split('T')[0];
-    
-    // Generate quotation number
-    document.getElementById('quotationNumber').value = generateQuotationNumber();
-    
-    // Load default terms
-    loadDefaultTerms();
-    
-    // Add first item row
-    addItem();
-    
-    // Setup logo preview
-    setupLogoUpload();
-});
+class QuotationApp {
+    constructor() {
+        this.logoData = null;
+        this.itemCounter = 0;
+        this.autoSaveTimer = null;
+        this.signatures = { company: null, customer: null };
+        this.dbPrefix = 'qm_v2_';
+        this._init();
+    }
 
-// Generate Quotation Number
-function generateQuotationNumber() {
-    const date = new Date();
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
-    return `QT-${year}${month}-${random}`;
-}
+    /* ---------- Storage Utilities ---------- */
+    _get(key, def = null) {
+        try { return JSON.parse(localStorage.getItem(this.dbPrefix + key)) ?? def; }
+        catch { return def; }
+    }
+    _set(key, val) {
+        localStorage.setItem(this.dbPrefix + key, JSON.stringify(val));
+    }
+    _remove(key) {
+        localStorage.removeItem(this.dbPrefix + key);
+    }
 
-// Setup Logo Upload
-function setupLogoUpload() {
-    const logoInput = document.getElementById('companyLogo');
-    logoInput.addEventListener('change', function(e) {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function(event) {
-                companyLogoData = event.target.result;
-                const preview = document.getElementById('logoPreview');
-                preview.innerHTML = `<img src="${companyLogoData}" alt="Logo Syarikat">`;
-            };
-            reader.readAsDataURL(file);
-        }
-    });
-}
-
-// Add Item Row
-function addItem() {
-    itemCounter++;
-    const tbody = document.getElementById('itemsBody');
-    const row = document.createElement('tr');
-    row.id = `item-${itemCounter}`;
-    row.innerHTML = `
-        <td>${itemCounter}</td>
-        <td>
-            <input type="text" class="item-description" placeholder="Nama produk / perkhidmatan" required>
-        </td>
-        <td>
-            <input type="number" class="item-quantity" value="1" min="1" step="1" onchange="calculateItemTotal(this)" required>
-        </td>
-        <td>
-            <input type="number" class="item-price" value="0" min="0" step="0.01" onchange="calculateItemTotal(this)" required>
-        </td>
-        <td>
-            <span class="item-total">RM 0.00</span>
-        </td>
-        <td>
-            <button type="button" class="btn btn-danger" onclick="removeItem(this)"><i data-lucide="trash-2"></i> Padam</button>
-        </td>
-    `;
-    tbody.appendChild(row);
-    if (window.lucide) {
+    /* ---------- DOM Cache ---------- */
+    _init() {
+        this.cacheDOM();
+        this.bindEvents();
+        this.setupAutoSave();
+        this.setTodayDates();
+        this.setupLogoUpload();
+        this.setupSignature();
+        this.loadDefaultTerms();
+        this.loadDraft();
+        this.populateCompanyTemplateSelect();
+        this.renderHistory();
+        this.setupKeyboardShortcuts();
+        if (document.getElementById('itemsBody').children.length === 0) this.addItem();
         lucide.createIcons();
     }
-}
 
-// Remove Item Row
-function removeItem(button) {
-    const row = button.closest('tr');
-    const tbody = document.getElementById('itemsBody');
-    
-    // Don't remove if it's the last item
-    if (tbody.rows.length > 1) {
-        row.remove();
-        renumberItems();
-        calculateTotals();
-    } else {
-        showToast('Mesti ada sekurang-kurangnya 1 item', 'error');
+    cacheDOM() {
+        this.dom = {
+            logoInput: document.getElementById('companyLogo'),
+            logoPreview: document.getElementById('logoPreview'),
+            itemsBody: document.getElementById('itemsBody'),
+            subtotal: document.getElementById('subtotal'),
+            discountAmount: document.getElementById('discountAmount'),
+            taxAmount: document.getElementById('taxAmount'),
+            grandTotal: document.getElementById('grandTotal'),
+            amountInWords: document.getElementById('amountInWords'),
+            previewModal: document.getElementById('previewModal'),
+            quotationPreview: document.getElementById('quotationPreview'),
+            loading: document.getElementById('loadingOverlay'),
+            sidebar: document.getElementById('historySidebar'),
+            historyList: document.getElementById('historyList'),
+            historyListInline: document.getElementById('historyListInline'),
+            companyTemplate: document.getElementById('companyTemplate'),
+            companySignature: document.getElementById('companySignature'),
+            customerSignature: document.getElementById('customerSignature'),
+        };
     }
-}
 
-// Renumber Items
-function renumberItems() {
-    const tbody = document.getElementById('itemsBody');
-    Array.from(tbody.rows).forEach((row, index) => {
-        row.cells[0].textContent = index + 1;
-    });
-}
+    /* ---------- Event Bindings ---------- */
+    bindEvents() {
+        // Delegate item calculations
+        this.dom.itemsBody.addEventListener('input', (e) => {
+            if (e.target.classList.contains('item-qty') || e.target.classList.contains('item-price')) {
+                this.calculateItemTotal(e.target);
+            }
+        });
 
-// Calculate Item Total
-function calculateItemTotal(input) {
-    const row = input.closest('tr');
-    const quantity = parseFloat(row.querySelector('.item-quantity').value) || 0;
-    const price = parseFloat(row.querySelector('.item-price').value) || 0;
-    const total = quantity * price;
-    
-    row.querySelector('.item-total').textContent = formatCurrency(total);
-    row.dataset.total = total;
-    
-    calculateTotals();
-}
+        // Validation on blur
+        const vMap = [
+            { id: 'companyPhone', msg: 'val-phone', regex: /^(\+?60|0)[\d\s-]{8,13}$/, msgText: 'Format telefon Malaysia tidak sah (e.g. +60 12-345 6789)' },
+            { id: 'companyEmail', msg: 'val-email', regex: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, msgText: 'Alamat emel tidak sah' },
+            { id: 'companyRegNo', msg: 'val-regno', regex: /^\d{12}$/, msgText: 'No. SSM mestilah 12 digit' },
+        ];
+        vMap.forEach(v => {
+            const el = document.getElementById(v.id);
+            if (!el) return;
+            el.addEventListener('blur', () => {
+                const ok = !el.value || v.regex.test(el.value.replace(/[\s-]/g, ''));
+                const msg = document.getElementById(v.msg);
+                if (!ok) { el.classList.add('error'); if (msg) msg.textContent = v.msgText; }
+                else { el.classList.remove('error'); if (msg) msg.textContent = ''; }
+            });
+        });
 
-// Calculate Totals
-function calculateTotals() {
-    let subtotal = 0;
-    
-    // Sum all item totals
-    const tbody = document.getElementById('itemsBody');
-    Array.from(tbody.rows).forEach(row => {
-        subtotal += parseFloat(row.dataset.total) || 0;
-    });
-    
-    // Get discount and tax percentages
-    const discountPercent = parseFloat(document.getElementById('discountPercent').value) || 0;
-    const taxPercent = parseFloat(document.getElementById('taxPercent').value) || 0;
-    
-    // Calculate discount
-    const discountAmount = subtotal * (discountPercent / 100);
-    const afterDiscount = subtotal - discountAmount;
-    
-    // Calculate tax
-    const taxAmount = afterDiscount * (taxPercent / 100);
-    
-    // Calculate grand total
-    const grandTotal = afterDiscount + taxAmount;
-    
-    // Update display
-    document.getElementById('subtotal').textContent = formatCurrency(subtotal);
-    document.getElementById('discountAmount').textContent = formatCurrency(discountAmount);
-    document.getElementById('taxAmount').textContent = formatCurrency(taxAmount);
-    document.getElementById('grandTotal').textContent = formatCurrency(grandTotal);
-}
+        // Close preview on outside click
+        this.dom.previewModal.addEventListener('click', (e) => {
+            if (e.target === this.dom.previewModal) this.closePreview();
+        });
+    }
 
-// Format Currency
-function formatCurrency(amount) {
-    return `RM ${amount.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,')}`;
-}
+    /* ---------- Auto Save ---------- */
+    setupAutoSave() {
+        document.querySelector('.form-container').addEventListener('input', () => {
+            clearTimeout(this.autoSaveTimer);
+            this.autoSaveTimer = setTimeout(() => this.saveDraft(), 900);
+        });
+    }
 
-// Load Default Terms
-function loadDefaultTerms() {
-    const defaultTerms = `1. Harga yang dinyatakan adalah sah sehingga tarikh luput sebut harga.
+    saveDraft() {
+        const data = this.getFormData();
+        data._logoData = this.logoData;
+        data._signatures = {
+            company: this.getSignatureData('company'),
+            customer: this.getSignatureData('customer')
+        };
+        this._set('draft', data);
+    }
+
+    loadDraft() {
+        const data = this._get('draft');
+        if (!data) {
+            this.generateQuotationNumber();
+            return;
+        }
+        this.populateForm(data);
+        if (data._logoData) {
+            this.logoData = data._logoData;
+            this.dom.logoPreview.innerHTML = `<img src="${this.logoData}" alt="Logo">`;
+        }
+        if (data._signatures) {
+            if (data._signatures.company) this._drawSignatureImage('company', data._signatures.company);
+            if (data._signatures.customer) this._drawSignatureImage('customer', data._signatures.customer);
+        }
+    }
+
+    _drawSignatureImage(type, dataUrl) {
+        const canvas = this.dom[type + 'Signature'];
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0);
+        img.src = dataUrl;
+        this.signatures[type] = dataUrl;
+    }
+
+    /* ---------- Dates & Numbering ---------- */
+    setTodayDates() {
+        const today = new Date().toISOString().split('T')[0];
+        const qd = document.getElementById('quotationDate');
+        if (!qd.value) qd.value = today;
+        const vu = document.getElementById('validUntil');
+        if (!vu.value) {
+            const d = new Date(); d.setDate(d.getDate() + 30);
+            vu.value = d.toISOString().split('T')[0];
+        }
+    }
+
+    generateQuotationNumber() {
+        const now = new Date();
+        const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+        let counter = this._get('counter', 0) + 1;
+        this._set('counter', counter);
+        document.getElementById('quotationNumber').value = `QT-${ym}-${String(counter).padStart(3, '0')}`;
+    }
+
+    regenerateNumber() {
+        if (confirm('Jana nombor sebut harga baharu?')) this.generateQuotationNumber();
+    }
+
+    /* ---------- Logo ---------- */
+    setupLogoUpload() {
+        this.dom.logoInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                this.logoData = ev.target.result;
+                this.dom.logoPreview.innerHTML = `<img src="${this.logoData}" alt="Logo">`;
+                this.saveDraft();
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    /* ---------- Signature Canvas ---------- */
+    setupSignature() {
+        ['company', 'customer'].forEach(type => {
+            const canvas = this.dom[type + 'Signature'];
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let drawing = false;
+
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                let cx, cy;
+                if (e.touches && e.touches.length) {
+                    cx = e.touches[0].clientX;
+                    cy = e.touches[0].clientY;
+                } else {
+                    cx = e.clientX;
+                    cy = e.clientY;
+                }
+                return { x: (cx - rect.left) * scaleX, y: (cy - rect.top) * scaleY };
+            };
+
+            const start = (x, y) => { drawing = true; ctx.beginPath(); ctx.moveTo(x, y); };
+            const move = (x, y) => {
+                if (!drawing) return;
+                ctx.lineTo(x, y);
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 2;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            };
+            const end = () => {
+                drawing = false;
+                this.signatures[type] = canvas.toDataURL('image/png');
+                this.saveDraft();
+            };
+
+            // Mouse
+            canvas.addEventListener('mousedown', (e) => {
+                const p = getPos(e);
+                start(p.x, p.y);
+            });
+            canvas.addEventListener('mousemove', (e) => {
+                const p = getPos(e);
+                move(p.x, p.y);
+            });
+            window.addEventListener('mouseup', end);
+
+            // Touch
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const p = getPos(e);
+                start(p.x, p.y);
+            }, { passive: false });
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const p = getPos(e);
+                move(p.x, p.y);
+            }, { passive: false });
+            canvas.addEventListener('touchend', end);
+        });
+    }
+
+    clearSignature(type) {
+        const canvas = this.dom[type + 'Signature'];
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        this.signatures[type] = null;
+        this.saveDraft();
+    }
+
+    getSignatureData(type) {
+        const canvas = this.dom[type + 'Signature'];
+        if (!canvas) return null;
+        // Check if canvas is blank
+        const blank = document.createElement('canvas');
+        blank.width = canvas.width; blank.height = canvas.height;
+        if (canvas.toDataURL() === blank.toDataURL()) return null;
+        return this.signatures[type] || canvas.toDataURL('image/png');
+    }
+
+    /* ---------- Items ---------- */
+    addItem() {
+        this.itemCounter++;
+        const row = document.createElement('tr');
+        row.id = `item-${this.itemCounter}`;
+        row.innerHTML = `
+            <td>${this.itemCounter}</td>
+            <td><input type="text" class="item-desc" placeholder="Nama produk / perkhidmatan" required></td>
+            <td><input type="number" class="item-qty" value="1" min="1" step="1" required></td>
+            <td><input type="number" class="item-price" value="0" min="0" step="0.01" required></td>
+            <td><span class="item-total">RM 0.00</span></td>
+            <td>
+                <button type="button" class="btn btn-sm btn-danger" onclick="app.removeItem(this)">
+                    <i data-lucide="trash-2"></i> Padam
+                </button>
+            </td>
+        `;
+        this.dom.itemsBody.appendChild(row);
+        if (window.lucide) lucide.createIcons();
+        this.calculateItemTotal(row.querySelector('.item-price'));
+    }
+
+    removeItem(button) {
+        const row = button.closest('tr');
+        if (this.dom.itemsBody.rows.length <= 1) {
+            this.showToast('Mesti ada sekurang-kurangnya 1 item', 'error');
+            return;
+        }
+        row.remove();
+        this.renumberItems();
+        this.calculateTotals();
+        this.saveDraft();
+    }
+
+    renumberItems() {
+        Array.from(this.dom.itemsBody.rows).forEach((row, i) => {
+            row.cells[0].textContent = i + 1;
+        });
+    }
+
+    calculateItemTotal(input) {
+        const row = input.closest('tr');
+        const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+        const price = parseFloat(row.querySelector('.item-price').value) || 0;
+        const total = qty * price;
+        row.querySelector('.item-total').textContent = this.formatCurrency(total);
+        row.dataset.total = total.toFixed(2);
+        this.calculateTotals();
+    }
+
+    calculateTotals() {
+        let subtotal = 0;
+        Array.from(this.dom.itemsBody.rows).forEach(row => {
+            subtotal += parseFloat(row.dataset.total) || 0;
+        });
+        const discP = parseFloat(document.getElementById('discountPercent').value) || 0;
+        const taxP = parseFloat(document.getElementById('taxPercent').value) || 0;
+        const discAmt = subtotal * (discP / 100);
+        const afterDisc = subtotal - discAmt;
+        const taxAmt = afterDisc * (taxP / 100);
+        const grand = afterDisc + taxAmt;
+
+        this.dom.subtotal.textContent = this.formatCurrency(subtotal);
+        this.dom.discountAmount.textContent = this.formatCurrency(discAmt);
+        this.dom.taxAmount.textContent = this.formatCurrency(taxAmt);
+        this.dom.grandTotal.textContent = this.formatCurrency(grand);
+        this.dom.amountInWords.textContent = grand > 0 ? `(${this.numberToWords(grand)} sahaja)` : '';
+    }
+
+    /* ---------- Formatting ---------- */
+    formatCurrency(amount) {
+        return `RM ${Number(amount).toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,')}`;
+    }
+
+    formatDate(dateString) {
+        if (!dateString) return '';
+        return new Date(dateString).toLocaleDateString('ms-MY', { year: 'numeric', month: 'long', day: 'numeric' });
+    }
+
+    numberToWords(num) {
+        const ones = ['','satu','dua','tiga','empat','lima','enam','tujuh','lapan','sembilan','sepuluh','sebelas'];
+        const teens = (n) => ones[n];
+        const tens = (n) => {
+            const t = Math.floor(n / 10);
+            const u = n % 10;
+            if (t === 1) return teens(n);
+            return (['','','dua','tiga','empat','lima','enam','tujuh','lapan','sembilan'][t] || '') + ' puluh' + (u ? ' ' + ones[u] : '');
+        };
+        const hundreds = (n) => {
+            const h = Math.floor(n / 100);
+            const r = n % 100;
+            if (h === 0) return r ? tens(r) : '';
+            return (h === 1 ? 'seratus' : ones[h] + ' ratus') + (r ? ' ' + tens(r) : '');
+        };
+        const chunk = (n) => {
+            if (n === 0) return 'kosong';
+            if (n < 12) return ones[n];
+            if (n < 100) return tens(n);
+            return hundreds(n);
+        };
+
+        const whole = Math.floor(num);
+        const sen = Math.round((num - whole) * 100);
+        if (whole === 0 && sen === 0) return 'Kosong ringgit';
+
+        let result = '';
+        const m = Math.floor(whole / 1000000);
+        const t = Math.floor((whole % 1000000) / 1000);
+        const r = whole % 1000;
+
+        if (m) result += (m === 1 ? 'satu' : chunk(m)) + ' juta ';
+        if (t) result += (t === 1 ? 'satu' : chunk(t)) + ' ribu ';
+        if (r) result += chunk(r) + ' ';
+        result = result.trim() || 'kosong';
+
+        let out = result.charAt(0).toUpperCase() + result.slice(1) + ' ringgit';
+        if (sen) out += ' ' + chunk(sen) + ' sen';
+        return out;
+    }
+
+    loadDefaultTerms() {
+        const tc = document.getElementById('termsConditions');
+        if (tc.value.trim()) return;
+        tc.value = `1. Harga yang dinyatakan adalah sah sehingga tarikh luput sebut harga.
 2. Pembayaran hendaklah dibuat dalam tempoh 14 hari dari tarikh invois.
 3. Barang yang telah dibeli tidak boleh dipulangkan atau ditukar.
 4. Masa penghantaran: 7-14 hari bekerja selepas pengesahan pesanan.
 5. Harga tidak termasuk penghantaran melainkan dinyatakan sebaliknya.
 6. Syarikat berhak membatalkan pesanan jika pembayaran tidak diterima.`;
-    
-    document.getElementById('termsConditions').value = defaultTerms;
-}
-
-// Generate Preview
-function generatePreview() {
-    // Validate form
-    if (!validateForm()) {
-        return;
     }
-    
-    // Get all values
-    const data = getFormData();
-    
-    // Generate preview HTML
-    const previewHTML = generateQuotationHTML(data);
-    
-    // Display in modal
-    document.getElementById('quotationPreview').innerHTML = previewHTML;
-    document.getElementById('previewModal').style.display = 'block';
-}
 
-// Close Preview
-function closePreview() {
-    document.getElementById('previewModal').style.display = 'none';
-}
-
-// Validate Form
-function validateForm() {
-    const requiredFields = [
-        'companyName',
-        'companyAddress',
-        'customerName',
-        'customerAddress',
-        'quotationNumber',
-        'quotationDate'
-    ];
-    
-    let isValid = true;
-    
-    requiredFields.forEach(fieldId => {
-        const field = document.getElementById(fieldId);
-        if (!field.value.trim()) {
-            field.style.borderColor = '#dc3545';
-            isValid = false;
-        } else {
-            field.style.borderColor = '#e0e0e0';
-        }
-    });
-    
-    if (!isValid) {
-        showToast('Sila lengkapkan semua medan yang diperlukan', 'error');
-    }
-    
-    // Check items
-    const tbody = document.getElementById('itemsBody');
-    let hasValidItems = false;
-    Array.from(tbody.rows).forEach(row => {
-        const desc = row.querySelector('.item-description').value.trim();
-        const qty = parseFloat(row.querySelector('.item-quantity').value);
-        const price = parseFloat(row.querySelector('.item-price').value);
-        
-        if (desc && qty > 0 && price >= 0) {
-            hasValidItems = true;
-        }
-    });
-    
-    if (!hasValidItems) {
-        showToast('Sila masukkan sekurang-kurangnya 1 item yang sah', 'error');
-        isValid = false;
-    }
-    
-    return isValid;
-}
-
-// Get Form Data
-function getFormData() {
-    const items = [];
-    const tbody = document.getElementById('itemsBody');
-    Array.from(tbody.rows).forEach(row => {
-        items.push({
-            description: row.querySelector('.item-description').value.trim(),
-            quantity: parseFloat(row.querySelector('.item-quantity').value),
-            price: parseFloat(row.querySelector('.item-price').value),
-            total: parseFloat(row.dataset.total) || 0
+    /* ---------- Validation ---------- */
+    validateForm() {
+        const req = ['companyName','companyAddress','customerName','customerAddress','quotationDate'];
+        let ok = true;
+        req.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el.value.trim()) { el.classList.add('error'); ok = false; }
+            else el.classList.remove('error');
         });
-    });
-    
-    return {
-        companyLogo: companyLogoData,
-        companyName: document.getElementById('companyName').value.trim(),
-        companyAddress: document.getElementById('companyAddress').value.trim(),
-        companyPhone: document.getElementById('companyPhone').value.trim(),
-        companyEmail: document.getElementById('companyEmail').value.trim(),
-        companyWebsite: document.getElementById('companyWebsite').value.trim(),
-        companyRegNo: document.getElementById('companyRegNo').value.trim(),
-        companyTaxNo: document.getElementById('companyTaxNo').value.trim(),
-        customerName: document.getElementById('customerName').value.trim(),
-        customerAddress: document.getElementById('customerAddress').value.trim(),
-        customerPhone: document.getElementById('customerPhone').value.trim(),
-        customerEmail: document.getElementById('customerEmail').value.trim(),
-        quotationNumber: document.getElementById('quotationNumber').value.trim(),
-        quotationDate: document.getElementById('quotationDate').value,
-        validUntil: document.getElementById('validUntil').value,
-        paymentTerms: document.getElementById('paymentTerms').value,
-        items: items,
-        subtotal: parseFloat(document.getElementById('subtotal').textContent.replace(/[^0-9.]/g, '')),
-        discountPercent: parseFloat(document.getElementById('discountPercent').value) || 0,
-        discountAmount: parseFloat(document.getElementById('discountAmount').textContent.replace(/[^0-9.]/g, '')),
-        taxPercent: parseFloat(document.getElementById('taxPercent').value) || 0,
-        taxAmount: parseFloat(document.getElementById('taxAmount').textContent.replace(/[^0-9.]/g, '')),
-        grandTotal: parseFloat(document.getElementById('grandTotal').textContent.replace(/[^0-9.]/g, '')),
-        termsConditions: document.getElementById('termsConditions').value.trim(),
-        notes: document.getElementById('notes').value.trim()
-    };
-}
 
-// Generate Quotation HTML
-function generateQuotationHTML(data) {
-    const itemsHTML = data.items.map((item, index) => `
-        <tr>
-            <td>${index + 1}</td>
-            <td>${item.description}</td>
-            <td style="text-align: center;">${item.quantity}</td>
-            <td style="text-align: right;">${formatCurrency(item.price)}</td>
-            <td style="text-align: right;">${formatCurrency(item.total)}</td>
-        </tr>
-    `).join('');
-    
-    const termsHTML = data.termsConditions.split('\n').map(term => `<li>${term}</li>`).join('');
-    
-    return `
-        <div class="quotation-paper">
-            <div class="quotation-header">
-                ${data.companyLogo ? `
-                    <div class="quotation-logo">
-                        <img src="${data.companyLogo}" alt="Logo Syarikat">
-                    </div>
-                ` : '<div></div>'}
-                <div class="quotation-title">
-                    <h1>SEBUT HARGA</h1>
-                    <div class="quotation-meta">
-                        <p><strong>No. Sebut Harga:</strong> ${data.quotationNumber}</p>
-                        <p><strong>Tarikh:</strong> ${formatDate(data.quotationDate)}</p>
-                        ${data.validUntil ? `<p><strong>Sah Sehingga:</strong> ${formatDate(data.validUntil)}</p>` : ''}
-                    </div>
-                </div>
-            </div>
-            
-            <div class="quotation-parties">
-                <div class="party-box">
-                    <h3>DARIPADA:</h3>
-                    <p><strong>${data.companyName}</strong></p>
-                    <p>${data.companyAddress.replace(/\n/g, '<br>')}</p>
-                    ${data.companyPhone ? `<p>Tel: ${data.companyPhone}</p>` : ''}
-                    ${data.companyEmail ? `<p>Emel: ${data.companyEmail}</p>` : ''}
-                    ${data.companyWebsite ? `<p>Web: ${data.companyWebsite}</p>` : ''}
-                    ${data.companyRegNo ? `<p>No. Pendaftaran: ${data.companyRegNo}</p>` : ''}
-                    ${data.companyTaxNo ? `<p>No. Cukai: ${data.companyTaxNo}</p>` : ''}
-                </div>
-                <div class="party-box">
-                    <h3>KEPADA:</h3>
-                    <p><strong>${data.customerName}</strong></p>
-                    <p>${data.customerAddress.replace(/\n/g, '<br>')}</p>
-                    ${data.customerPhone ? `<p>Tel: ${data.customerPhone}</p>` : ''}
-                    ${data.customerEmail ? `<p>Emel: ${data.customerEmail}</p>` : ''}
-                </div>
-            </div>
-            
-            ${data.paymentTerms ? `<p style="margin-bottom: 20px;"><strong>Terma Pembayaran:</strong> ${data.paymentTerms}</p>` : ''}
-            
-            <div class="quotation-items">
-                <table>
-                    <thead>
-                        <tr>
-                            <th width="5%">Bil</th>
-                            <th width="40%">Keterangan</th>
-                            <th width="10%" style="text-align: center;">Kuantiti</th>
-                            <th width="20%" style="text-align: right;">Harga Seunit (RM)</th>
-                            <th width="25%" style="text-align: right;">Jumlah (RM)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${itemsHTML}
-                    </tbody>
-                </table>
-            </div>
-            
-            <div class="quotation-totals">
-                <div class="row">
-                    <span>Subtotal:</span>
-                    <span>${formatCurrency(data.subtotal)}</span>
-                </div>
-                ${data.discountPercent > 0 ? `
-                    <div class="row">
-                        <span>Diskaun (${data.discountPercent}%):</span>
-                        <span>${formatCurrency(data.discountAmount)}</span>
-                    </div>
-                ` : ''}
-                ${data.taxPercent > 0 ? `
-                    <div class="row">
-                        <span>Cukai (${data.taxPercent}%):</span>
-                        <span>${formatCurrency(data.taxAmount)}</span>
-                    </div>
-                ` : ''}
-                <div class="row total">
-                    <span>Jumlah Keseluruhan:</span>
-                    <span>${formatCurrency(data.grandTotal)}</span>
-                </div>
-            </div>
-            
-            <div class="quotation-footer">
-                ${data.termsConditions ? `
-                    <div class="quotation-terms">
-                        <h3>Terma & Syarat:</h3>
-                        <ul>
-                            ${termsHTML}
-                        </ul>
-                    </div>
-                ` : ''}
-                
-                ${data.notes ? `
-                    <div class="quotation-notes">
-                        <h3>Nota:</h3>
-                        <p>${data.notes}</p>
-                    </div>
-                ` : ''}
-                
-                <div class="quotation-signature">
-                    <div class="signature-box">
-                        <div class="signature-line">
-                            <p><strong>${data.companyName}</strong></p>
-                            <p>Tandatangan & Cop Rasmi</p>
-                        </div>
-                    </div>
-                    <div class="signature-box">
-                        <div class="signature-line">
-                            <p><strong>${data.customerName}</strong></p>
-                            <p>Pengesahan Pelanggan</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-// Format Date
-function formatDate(dateString) {
-    if (!dateString) return '';
-    const date = new Date(dateString);
-    const options = { year: 'numeric', month: 'long', day: 'numeric' };
-    return date.toLocaleDateString('ms-MY', options);
-}
-
-// Generate PDF
-function generatePDF() {
-    const data = getFormData();
-    const previewContent = document.getElementById('quotationPreview').innerHTML;
-    
-    if (!previewContent) {
-        generatePreview();
+        let hasItems = false;
+        Array.from(this.dom.itemsBody.rows).forEach(row => {
+            const desc = row.querySelector('.item-desc')?.value.trim();
+            const qty = parseFloat(row.querySelector('.item-qty')?.value) || 0;
+            const price = parseFloat(row.querySelector('.item-price')?.value) || 0;
+            if (desc && qty > 0 && price >= 0) hasItems = true;
+        });
+        if (!hasItems) { ok = false; this.showToast('Sila masukkan sekurang-kurangnya 1 item yang sah', 'error'); }
+        if (!ok && hasItems) this.showToast('Sila lengkapkan semua medan yang diperlukan', 'error');
+        return ok;
     }
-    
-    // Create a new window for PDF
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <title>Sebut Harga ${data.quotationNumber}</title>
-            <style>
-                ${document.querySelector('style').innerHTML}
-                body { background: white; padding: 0; }
-                .quotation-paper { box-shadow: none; border: none; padding: 30px; }
-            </style>
-        </head>
-        <body>
-            ${previewContent || generateQuotationHTML(data)}
-        </body>
-        </html>
-    `);
-    printWindow.document.close();
-    
-    // Wait for content to load then print
-    setTimeout(() => {
-        printWindow.print();
-    }, 500);
-}
 
-// Print Quotation
-function printQuotation() {
-    generatePreview();
-    setTimeout(() => {
-        generatePDF();
-    }, 300);
-}
-
-// Save Quotation
-function saveQuotation() {
-    if (!validateForm()) {
-        return;
-    }
-    
-    const data = getFormData();
-    const filename = `quotation-${data.quotationNumber}.json`;
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    
-    URL.revokeObjectURL(url);
-    showToast('Sebut harga berjaya disimpan!', 'success');
-}
-
-// Load Quotation
-function loadQuotation() {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json';
-    
-    input.onchange = function(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        
-        const reader = new FileReader();
-        reader.onload = function(event) {
-            try {
-                const data = JSON.parse(event.target.result);
-                loadQuotationData(data);
-                showToast('Sebut harga berjaya dimuatkan!', 'success');
-            } catch (error) {
-                showToast('Ralat: Fail tidak sah', 'error');
+    /* ---------- Data Serialization ---------- */
+    getFormData() {
+        const items = [];
+        Array.from(this.dom.itemsBody.rows).forEach(row => {
+            items.push({
+                description: row.querySelector('.item-desc')?.value.trim() || '',
+                quantity: parseFloat(row.querySelector('.item-qty')?.value) || 0,
+                price: parseFloat(row.querySelector('.item-price')?.value) || 0,
+                total: parseFloat(row.dataset.total) || 0
+            });
+        });
+        const strip = (id) => {
+            const el = document.getElementById(id);
+            return el ? el.value.trim() : '';
+        };
+        return {
+            companyLogo: this.logoData,
+            companyName: strip('companyName'),
+            companyAddress: strip('companyAddress'),
+            companyPhone: strip('companyPhone'),
+            companyEmail: strip('companyEmail'),
+            companyWebsite: strip('companyWebsite'),
+            companyRegNo: strip('companyRegNo'),
+            companyTaxNo: strip('companyTaxNo'),
+            customerName: strip('customerName'),
+            customerAddress: strip('customerAddress'),
+            customerPhone: strip('customerPhone'),
+            customerEmail: strip('customerEmail'),
+            quotationNumber: strip('quotationNumber'),
+            quotationDate: strip('quotationDate'),
+            validUntil: strip('validUntil'),
+            paymentTerms: strip('paymentTerms'),
+            items,
+            discountPercent: parseFloat(document.getElementById('discountPercent').value) || 0,
+            taxPercent: parseFloat(document.getElementById('taxPercent').value) || 0,
+            termsConditions: strip('termsConditions'),
+            notes: strip('notes'),
+            subtotal: parseFloat(this.dom.subtotal.textContent.replace(/[^0-9.]/g, '')) || 0,
+            discountAmount: parseFloat(this.dom.discountAmount.textContent.replace(/[^0-9.]/g, '')) || 0,
+            taxAmount: parseFloat(this.dom.taxAmount.textContent.replace(/[^0-9.]/g, '')) || 0,
+            grandTotal: parseFloat(this.dom.grandTotal.textContent.replace(/[^0-9.]/g, '')) || 0,
+            signatures: {
+                company: this.getSignatureData('company'),
+                customer: this.getSignatureData('customer')
             }
         };
-        reader.readAsText(file);
-    };
-    
-    input.click();
-}
-
-// Load Quotation Data
-function loadQuotationData(data) {
-    // Clear existing items
-    const tbody = document.getElementById('itemsBody');
-    tbody.innerHTML = '';
-    itemCounter = 0;
-    
-    // Load company info
-    document.getElementById('companyName').value = data.companyName || '';
-    document.getElementById('companyAddress').value = data.companyAddress || '';
-    document.getElementById('companyPhone').value = data.companyPhone || '';
-    document.getElementById('companyEmail').value = data.companyEmail || '';
-    document.getElementById('companyWebsite').value = data.companyWebsite || '';
-    document.getElementById('companyRegNo').value = data.companyRegNo || '';
-    document.getElementById('companyTaxNo').value = data.companyTaxNo || '';
-    
-    // Load logo
-    if (data.companyLogo) {
-        companyLogoData = data.companyLogo;
-        document.getElementById('logoPreview').innerHTML = `<img src="${data.companyLogo}" alt="Logo Syarikat">`;
     }
-    
-    // Load customer info
-    document.getElementById('customerName').value = data.customerName || '';
-    document.getElementById('customerAddress').value = data.customerAddress || '';
-    document.getElementById('customerPhone').value = data.customerPhone || '';
-    document.getElementById('customerEmail').value = data.customerEmail || '';
-    
-    // Load quotation details
-    document.getElementById('quotationNumber').value = data.quotationNumber || '';
-    document.getElementById('quotationDate').value = data.quotationDate || '';
-    document.getElementById('validUntil').value = data.validUntil || '';
-    document.getElementById('paymentTerms').value = data.paymentTerms || '';
-    
-    // Load items
-    if (data.items && data.items.length > 0) {
-        data.items.forEach(item => {
-            addItem();
-            const row = document.getElementById(`item-${itemCounter}`);
-            row.querySelector('.item-description').value = item.description;
-            row.querySelector('.item-quantity').value = item.quantity;
-            row.querySelector('.item-price').value = item.price;
-            row.querySelector('.item-total').textContent = formatCurrency(item.total);
-            row.dataset.total = item.total;
+
+    populateForm(data) {
+        const set = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val ?? '';
+        };
+        set('companyName', data.companyName);
+        set('companyAddress', data.companyAddress);
+        set('companyPhone', data.companyPhone);
+        set('companyEmail', data.companyEmail);
+        set('companyWebsite', data.companyWebsite);
+        set('companyRegNo', data.companyRegNo);
+        set('companyTaxNo', data.companyTaxNo);
+        set('customerName', data.customerName);
+        set('customerAddress', data.customerAddress);
+        set('customerPhone', data.customerPhone);
+        set('customerEmail', data.customerEmail);
+        set('quotationNumber', data.quotationNumber);
+        set('quotationDate', data.quotationDate);
+        set('validUntil', data.validUntil);
+        set('paymentTerms', data.paymentTerms);
+        set('discountPercent', data.discountPercent);
+        set('taxPercent', data.taxPercent ?? 6);
+        set('termsConditions', data.termsConditions);
+        set('notes', data.notes);
+
+        // Items
+        this.dom.itemsBody.innerHTML = '';
+        this.itemCounter = 0;
+        if (data.items?.length) {
+            data.items.forEach(it => {
+                this.itemCounter++;
+                const row = document.createElement('tr');
+                row.id = `item-${this.itemCounter}`;
+                row.innerHTML = `
+                    <td>${this.itemCounter}</td>
+                    <td><input type="text" class="item-desc" value="${this._esc(it.description)}" required></td>
+                    <td><input type="number" class="item-qty" value="${it.quantity}" min="1" step="1" required></td>
+                    <td><input type="number" class="item-price" value="${it.price}" min="0" step="0.01" required></td>
+                    <td><span class="item-total">${this.formatCurrency(it.total)}</span></td>
+                    <td>
+                        <button type="button" class="btn btn-sm btn-danger" onclick="app.removeItem(this)">
+                            <i data-lucide="trash-2"></i> Padam
+                        </button>
+                    </td>
+                `;
+                row.dataset.total = (it.total || 0).toFixed(2);
+                this.dom.itemsBody.appendChild(row);
+            });
+        }
+        this.renumberItems();
+        this.calculateTotals();
+        if (window.lucide) lucide.createIcons();
+    }
+
+    _esc(str) {
+        return String(str ?? '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    resetForm() {
+        if (!confirm('Padam semua data dan mulakan baharu?')) return;
+        document.querySelectorAll('.form-container input:not(#historySearchInline):not(#historySearch), .form-container textarea, .form-container select').forEach(el => {
+            if (el.type !== 'button' && el.id !== 'quotationNumber') el.value = '';
+        });
+        this.dom.itemsBody.innerHTML = '';
+        this.itemCounter = 0;
+        this.logoData = null;
+        this.dom.logoPreview.innerHTML = '';
+        this.dom.logoInput.value = '';
+        this.clearSignature('company');
+        this.clearSignature('customer');
+        this.loadDefaultTerms();
+        document.getElementById('taxPercent').value = '6';
+        this.setTodayDates();
+        this.generateQuotationNumber();
+        this.addItem();
+        this._remove('draft');
+        this.calculateTotals();
+        this.showToast('Borang telah direset', 'success');
+    }
+
+    /* ---------- Preview & PDF ---------- */
+    generatePreview() {
+        if (!this.validateForm()) return;
+        const data = this.getFormData();
+        this.dom.quotationPreview.innerHTML = this.generateQuotationHTML(data);
+        this.dom.previewModal.style.display = 'block';
+        document.body.style.overflow = 'hidden';
+    }
+
+    closePreview() {
+        this.dom.previewModal.style.display = 'none';
+        document.body.style.overflow = '';
+    }
+
+    generateQuotationHTML(data) {
+        const itemsHTML = data.items.map((it, i) => `
+            <tr>
+                <td>${i + 1}</td>
+                <td>${it.description}</td>
+                <td style="text-align:center">${it.quantity}</td>
+                <td style="text-align:right">${this.formatCurrency(it.price)}</td>
+                <td style="text-align:right">${this.formatCurrency(it.total)}</td>
+            </tr>
+        `).join('');
+
+        const termsList = data.termsConditions.split('\n').filter(l => l.trim()).map(l => `<li>${l.replace(/^\d+\.\s*/, '')}</li>`).join('');
+
+        const sigCompany = data.signatures?.company ? `
+            <div class="signature-preview-box">
+                <img class="sig-img" src="${data.signatures.company}" alt="Tandatangan Syarikat">
+                <div class="signature-preview-line"><p><strong>${data.companyName}</strong></p><p>Tandatangan \u0026 Cop Rasmi</p></div>
+            </div>` : '';
+        const sigCustomer = data.signatures?.customer ? `
+            <div class="signature-preview-box">
+                <img class="sig-img" src="${data.signatures.customer}" alt="Tandatangan Pelanggan">
+                <div class="signature-preview-line"><p><strong>${data.customerName}</strong></p><p>Pengesahan Pelanggan</p></div>
+            </div>` : '';
+        const sigHTML = (sigCompany || sigCustomer) ? `<div class="quotation-signature">${sigCompany}${sigCustomer}</div>` : `
+            <div class="quotation-signature">
+                <div class="signature-preview-box"><div class="signature-preview-line"><p><strong>${data.companyName}</strong></p><p>Tandatangan \u0026 Cop Rasmi</p></div></div>
+                <div class="signature-preview-box"><div class="signature-preview-line"><p><strong>${data.customerName}</strong></p><p>Pengesahan Pelanggan</p></div></div>
+            </div>`;
+
+        return `
+            <div class="quotation-paper">
+                <div class="quotation-header">
+                    ${data.companyLogo ? `<div class="quotation-logo"><img src="${data.companyLogo}" alt="Logo"></div>` : '<div></div>'}
+                    <div class="quotation-title">
+                        <h1>SEBUT HARGA</h1>
+                        <div class="quotation-meta">
+                            <p><strong>No. Sebut Harga:</strong> ${data.quotationNumber}</p>
+                            <p><strong>Tarikh:</strong> ${this.formatDate(data.quotationDate)}</p>
+                            ${data.validUntil ? `<p><strong>Sah Sehingga:</strong> ${this.formatDate(data.validUntil)}</p>` : ''}
+                        </div>
+                    </div>
+                </div>
+                <div class="quotation-parties">
+                    <div class="party-box">
+                        <h3>Daripada:</h3>
+                        <p><strong>${data.companyName}</strong></p>
+                        <p>${data.companyAddress.replace(/\n/g, '<br>')}</p>
+                        ${data.companyPhone ? `<p>Tel: ${data.companyPhone}</p>` : ''}
+                        ${data.companyEmail ? `<p>Emel: ${data.companyEmail}</p>` : ''}
+                        ${data.companyWebsite ? `<p>Web: ${data.companyWebsite}</p>` : ''}
+                        ${data.companyRegNo ? `<p>No. Pendaftaran: ${data.companyRegNo}</p>` : ''}
+                        ${data.companyTaxNo ? `<p>No. Cukai: ${data.companyTaxNo}</p>` : ''}
+                    </div>
+                    <div class="party-box">
+                        <h3>Kepada:</h3>
+                        <p><strong>${data.customerName}</strong></p>
+                        <p>${data.customerAddress.replace(/\n/g, '<br>')}</p>
+                        ${data.customerPhone ? `<p>Tel: ${data.customerPhone}</p>` : ''}
+                        ${data.customerEmail ? `<p>Emel: ${data.customerEmail}</p>` : ''}
+                    </div>
+                </div>
+                ${data.paymentTerms ? `<p style="margin-bottom:18px"><strong>Terma Pembayaran:</strong> ${data.paymentTerms}</p>` : ''}
+                <div class="quotation-items">
+                    <table>
+                        <thead>
+                            <tr><th width="5%">Bil</th><th width="40%">Keterangan</th><th width="10%" style="text-align:center">Kuantiti</th><th width="20%" style="text-align:right">Harga Seunit</th><th width="25%" style="text-align:right">Jumlah</th></tr>
+                        </thead>
+                        <tbody>${itemsHTML}</tbody>
+                    </table>
+                </div>
+                <div class="quotation-totals">
+                    <div class="row"><span>Subtotal:</span><span>${this.formatCurrency(data.subtotal)}</span></div>
+                    ${data.discountPercent > 0 ? `<div class="row"><span>Diskaun (${data.discountPercent}%):</span><span>${this.formatCurrency(data.discountAmount)}</span></div>` : ''}
+                    ${data.taxPercent > 0 ? `<div class="row"><span>Cukai (${data.taxPercent}%):</span><span>${this.formatCurrency(data.taxAmount)}</span></div>` : ''}
+                    <div class="row total"><span>Jumlah Keseluruhan:</span><span>${this.formatCurrency(data.grandTotal)}</span></div>
+                </div>
+                <div class="quotation-footer">
+                    ${data.termsConditions ? `<div class="quotation-terms"><h3>Terma \u0026 Syarat:</h3><ul>${termsList}</ul></div>` : ''}
+                    ${data.notes ? `<div class="quotation-notes"><h3>Nota:</h3><p>${data.notes.replace(/\n/g, '<br>')}</p></div>` : ''}
+                    ${sigHTML}
+                </div>
+            </div>
+        `;
+    }
+
+    async generatePDF() {
+        if (typeof html2pdf === 'undefined') {
+            this.showToast('Pustaka PDF belum dimuatkan. Guna butang Cetak.', 'warning');
+            return;
+        }
+        if (!document.querySelector('.quotation-paper')) this.generatePreview();
+        await new Promise(r => setTimeout(r, 350));
+
+        this.showLoading('Sedang menjana PDF...');
+        const data = this.getFormData();
+        const opt = {
+            margin: [8, 8],
+            filename: `Quotation-${data.quotationNumber}.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true, logging: false },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        try {
+            const el = document.querySelector('.quotation-paper');
+            await html2pdf().set(opt).from(el).save();
+            this.showToast('PDF berjaya dimuat turun!', 'success');
+        } catch (e) {
+            console.error(e);
+            this.showToast('Gagal menjana PDF.', 'error');
+        } finally {
+            this.hideLoading();
+        }
+    }
+
+    printQuotation() {
+        this.generatePreview();
+        setTimeout(() => window.print(), 400);
+    }
+
+    /* ---------- Save / Load ---------- */
+    saveQuotation() {
+        if (!this.validateForm()) return;
+        const data = this.getFormData();
+        this.saveToHistory(data);
+        this.downloadJSON(data);
+        this.showToast('Sebut harga disimpan ke sejarah & dimuat turun!', 'success');
+    }
+
+    downloadJSON(data) {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `quotation-${data.quotationNumber}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    loadQuotationFile() {
+        const input = document.createElement('input');
+        input.type = 'file'; input.accept = '.json,application/json';
+        input.onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const rd = new FileReader();
+            rd.onload = (ev) => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    this.populateForm(data);
+                    if (data.companyLogo) {
+                        this.logoData = data.companyLogo;
+                        this.dom.logoPreview.innerHTML = `<img src="${data.companyLogo}" alt="Logo">`;
+                    }
+                    if (data.signatures?.company) this._drawSignatureImage('company', data.signatures.company);
+                    if (data.signatures?.customer) this._drawSignatureImage('customer', data.signatures.customer);
+                    this.saveDraft();
+                    this.showToast('Sebut harga berjaya dimuatkan!', 'success');
+                } catch (err) {
+                    this.showToast('Ralat: Fail tidak sah', 'error');
+                }
+            };
+            rd.readAsText(file);
+        };
+        input.click();
+    }
+
+    /* ---------- Company Templates ---------- */
+    saveCompanyTemplate() {
+        const name = document.getElementById('companyName').value.trim();
+        if (!name) { this.showToast('Sila isi nama syarikat dahulu', 'error'); return; }
+        const templates = this._get('company_templates', []);
+        const idx = templates.findIndex(t => t.name === name);
+        const payload = {
+            name,
+            companyName: name,
+            companyAddress: document.getElementById('companyAddress').value,
+            companyPhone: document.getElementById('companyPhone').value,
+            companyEmail: document.getElementById('companyEmail').value,
+            companyWebsite: document.getElementById('companyWebsite').value,
+            companyRegNo: document.getElementById('companyRegNo').value,
+            companyTaxNo: document.getElementById('companyTaxNo').value,
+            companyLogo: this.logoData
+        };
+        if (idx >= 0) { templates[idx] = payload; this.showToast('Template dikemaskini!', 'success'); }
+        else { templates.push(payload); this.showToast('Template disimpan!', 'success'); }
+        this._set('company_templates', templates);
+        this.populateCompanyTemplateSelect();
+    }
+
+    loadCompanyTemplate(value) {
+        if (!value) return;
+        const templates = this._get('company_templates', []);
+        const t = templates.find(x => x.name === value);
+        if (!t) return;
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
+        set('companyName', t.companyName);
+        set('companyAddress', t.companyAddress);
+        set('companyPhone', t.companyPhone);
+        set('companyEmail', t.companyEmail);
+        set('companyWebsite', t.companyWebsite);
+        set('companyRegNo', t.companyRegNo);
+        set('companyTaxNo', t.companyTaxNo);
+        if (t.companyLogo) {
+            this.logoData = t.companyLogo;
+            this.dom.logoPreview.innerHTML = `<img src="${t.companyLogo}" alt="Logo">`;
+        }
+        this.saveDraft();
+        this.showToast('Template syarikat dimuatkan', 'success');
+    }
+
+    deleteCompanyTemplate() {
+        const sel = this.dom.companyTemplate;
+        const name = sel.value;
+        if (!name) { this.showToast('Pilih template untuk dipadam', 'warning'); return; }
+        if (!confirm(`Padam template "${name}"?`)) return;
+        let templates = this._get('company_templates', []);
+        templates = templates.filter(t => t.name !== name);
+        this._set('company_templates', templates);
+        this.populateCompanyTemplateSelect();
+        sel.value = '';
+        this.showToast('Template dipadam', 'success');
+    }
+
+    populateCompanyTemplateSelect() {
+        const templates = this._get('company_templates', []);
+        this.dom.companyTemplate.innerHTML = '<option value="">Template syarikat...</option>' +
+            templates.map(t => `<option value="${this._esc(t.name)}">${this._esc(t.name)}</option>`).join('');
+    }
+
+    /* ---------- History ---------- */
+    saveToHistory(data) {
+        const history = this._get('history', []);
+        const existing = history.find(h => h.quotationNumber === data.quotationNumber);
+        const entry = {
+            id: existing ? existing.id : Date.now(),
+            quotationNumber: data.quotationNumber,
+            customerName: data.customerName,
+            companyName: data.companyName,
+            grandTotal: data.grandTotal,
+            createdAt: existing ? existing.createdAt : new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            data
+        };
+        if (existing) {
+            const idx = history.indexOf(existing);
+            history[idx] = entry;
+        } else {
+            history.unshift(entry);
+        }
+        // Limit to 50
+        if (history.length > 50) history.length = 50;
+        this._set('history', history);
+        this.renderHistory();
+    }
+
+    renderHistory(filter = '') {
+        let history = this._get('history', []);
+        const q = filter.toLowerCase();
+        if (q) {
+            history = history.filter(h =>
+                (h.quotationNumber || '').toLowerCase().includes(q) ||
+                (h.customerName || '').toLowerCase().includes(q) ||
+                (h.companyName || '').toLowerCase().includes(q)
+            );
+        }
+
+        const build = (list) => {
+            if (!list.length) return `<div class="history-empty">Tiada sebut harga tersimpan.<br>Simpan sebut harga untuk melihat senarai di sini.</div>`;
+            return list.map(h => `
+                <div class="history-card" data-id="${h.id}">
+                    <div class="history-card-title">${this._esc(h.quotationNumber)} — ${this._esc(h.customerName || 'Tanpa Nama')}</div>
+                    <div class="history-card-meta">${this._esc(h.companyName || '')} • ${new Date(h.updatedAt).toLocaleDateString('ms-MY')}</div>
+                    <div class="history-card-total">${this.formatCurrency(h.grandTotal || 0)}</div>
+                    <div class="history-card-actions">
+                        <button onclick="event.stopPropagation();app.loadHistory(${h.id})" title="Muat"><i data-lucide="download"></i> Muat</button>
+                        <button onclick="event.stopPropagation();app.duplicateHistory(${h.id})" title="Salin"><i data-lucide="copy"></i> Salin</button>
+                        <button onclick="event.stopPropagation();app.deleteHistory(${h.id})" title="Padam"><i data-lucide="trash-2"></i> Padam</button>
+                    </div>
+                </div>
+            `).join('');
+        };
+
+        const html = build(history);
+        this.dom.historyList.innerHTML = html;
+        if (this.dom.historyListInline) this.dom.historyListInline.innerHTML = html;
+        if (window.lucide) lucide.createIcons();
+    }
+
+    filterHistory(query) {
+        this.renderHistory(query);
+    }
+
+    loadHistory(id) {
+        const history = this._get('history', []);
+        const entry = history.find(h => h.id === id);
+        if (!entry) return;
+        this.populateForm(entry.data);
+        if (entry.data.companyLogo) {
+            this.logoData = entry.data.companyLogo;
+            this.dom.logoPreview.innerHTML = `<img src="${entry.data.companyLogo}" alt="Logo">`;
+        }
+        if (entry.data.signatures?.company) this._drawSignatureImage('company', entry.data.signatures.company);
+        if (entry.data.signatures?.customer) this._drawSignatureImage('customer', entry.data.signatures.customer);
+        this.saveDraft();
+        this.showToast('Sebut harga dimuatkan dari sejarah', 'success');
+        this.toggleSidebar();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    duplicateHistory(id) {
+        const history = this._get('history', []);
+        const entry = history.find(h => h.id === id);
+        if (!entry) return;
+        const data = JSON.parse(JSON.stringify(entry.data));
+        this.populateForm(data);
+        this.logoData = data.companyLogo || null;
+        if (this.logoData) this.dom.logoPreview.innerHTML = `<img src="${this.logoData}" alt="Logo">`;
+        this.generateQuotationNumber();
+        this.saveDraft();
+        this.showToast('Sebut harga disalin. Nombor baharu dijana.', 'success');
+        this.toggleSidebar();
+    }
+
+    deleteHistory(id) {
+        if (!confirm('Padam sebut harga ini dari sejarah?')) return;
+        let history = this._get('history', []);
+        history = history.filter(h => h.id !== id);
+        this._set('history', history);
+        this.renderHistory();
+        this.showToast('Sebut harga dipadam dari sejarah', 'success');
+    }
+
+    /* ---------- Sidebar ---------- */
+    toggleSidebar() {
+        const sb = this.dom.sidebar;
+        sb.classList.toggle('open');
+        let overlay = document.getElementById('sidebarOverlay');
+        if (sb.classList.contains('open')) {
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.id = 'sidebarOverlay';
+                overlay.className = 'sidebar-overlay';
+                overlay.onclick = () => this.toggleSidebar();
+                document.body.appendChild(overlay);
+            }
+            overlay.classList.add('show');
+        } else if (overlay) {
+            overlay.classList.remove('show');
+        }
+    }
+
+    /* ---------- UX Utilities ---------- */
+    showToast(message, type = 'info') {
+        let container = document.querySelector('.toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'toast-container';
+            document.body.appendChild(container);
+        }
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(100%)'; }, 2800);
+        setTimeout(() => toast.remove(), 3200);
+    }
+
+    showLoading(text = 'Sedang memproses...') {
+        this.dom.loading.querySelector('p').textContent = text;
+        this.dom.loading.classList.add('show');
+    }
+
+    hideLoading() {
+        this.dom.loading.classList.remove('show');
+    }
+
+    /* ---------- Keyboard Shortcuts ---------- */
+    setupKeyboardShortcuts() {
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); this.saveQuotation(); }
+            if (e.ctrlKey && e.key.toLowerCase() === 'p') { e.preventDefault(); this.printQuotation(); }
+            if (e.key === 'Escape') {
+                this.closePreview();
+                if (this.dom.sidebar.classList.contains('open')) this.toggleSidebar();
+            }
         });
     }
-    
-    // Load totals
-    document.getElementById('discountPercent').value = data.discountPercent || 0;
-    document.getElementById('taxPercent').value = data.taxPercent || 6;
-    calculateTotals();
-    
-    // Load terms and notes
-    document.getElementById('termsConditions').value = data.termsConditions || '';
-    document.getElementById('notes').value = data.notes || '';
 }
 
-// Show Toast Notification
-function showToast(message, type = 'info') {
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    
-    setTimeout(() => {
-        toast.remove();
-    }, 3000);
-}
-
-// Close modal when clicking outside
-window.onclick = function(event) {
-    const modal = document.getElementById('previewModal');
-    if (event.target === modal) {
-        modal.style.display = 'none';
-    }
-}
-
-// Keyboard shortcuts
-document.addEventListener('keydown', function(e) {
-    // Ctrl+S to save
-    if (e.ctrlKey && e.key === 's') {
-        e.preventDefault();
-        saveQuotation();
-    }
-    
-    // Ctrl+P to print
-    if (e.ctrlKey && e.key === 'p') {
-        e.preventDefault();
-        printQuotation();
-    }
-    
-    // Escape to close modal
-    if (e.key === 'Escape') {
-        closePreview();
-    }
-});
+/* ---------- Bootstrap ---------- */
+var app = new QuotationApp();

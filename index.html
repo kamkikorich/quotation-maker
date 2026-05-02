@@ -3,228 +3,300 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quotation Maker Pro</title>
+    <title>Quotation Maker Pro v2.0</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <header class="header">
-            <div class="header-content">
-                <i data-lucide="file-text" class="header-icon"></i>
-                <div>
-                    <h1>Quotation Maker Pro</h1>
-                    <p class="subtitle">Sistem Pembuatan Sebut Harga Profesional</p>
-                </div>
+    <div class="app-layout">
+        <!-- Sidebar: History -->
+        <aside class="sidebar" id="historySidebar">
+            <div class="sidebar-header">
+                <h3><i data-lucide="history"></i> Sejarah</h3>
+                <button type="button" class="btn-close-sidebar" onclick="app.toggleSidebar()">&times;</button>
             </div>
-        </header>
+            <div class="history-search">
+                <input type="text" id="historySearch" placeholder="Cari sebut harga..." oninput="app.filterHistory(this.value)">
+            </div>
+            <div class="history-list" id="historyList"></div>
+        </aside>
 
-        <!-- Main Form -->
-        <div class="form-container">
-            <!-- Company Information Section -->
-            <section class="section">
-                <h2><i data-lucide="building-2"></i> Maklumat Syarikat</h2>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label for="companyLogo">Logo Syarikat</label>
-                        <input type="file" id="companyLogo" accept="image/*">
-                        <div id="logoPreview" class="logo-preview"></div>
-                    </div>
-                    <div class="form-group">
-                        <label for="companyName">Nama Syarikat *</label>
-                        <input type="text" id="companyName" placeholder="Contoh: ABC Trading Sdn Bhd" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="companyAddress">Alamat Syarikat *</label>
-                        <textarea id="companyAddress" rows="3" placeholder="No. 123, Jalan Contoh, 50000 Kuala Lumpur" required></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label for="companyPhone">No. Telefon</label>
-                        <input type="tel" id="companyPhone" placeholder="+60 3-1234 5678">
-                    </div>
-                    <div class="form-group">
-                        <label for="companyEmail">Emel</label>
-                        <input type="email" id="companyEmail" placeholder="info@company.com">
-                    </div>
-                    <div class="form-group">
-                        <label for="companyWebsite">Laman Web</label>
-                        <input type="url" id="companyWebsite" placeholder="www.company.com">
-                    </div>
-                    <div class="form-group">
-                        <label for="companyRegNo">No. Pendaftaran Syarikat</label>
-                        <input type="text" id="companyRegNo" placeholder="202301234567">
-                    </div>
-                    <div class="form-group">
-                        <label for="companyTaxNo">No. Cukai (SST/Tax ID)</label>
-                        <input type="text" id="companyTaxNo" placeholder="W12-3456789">
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="header">
+                <div class="header-content">
+                    <i data-lucide="file-text" class="header-icon"></i>
+                    <div>
+                        <h1>Quotation Maker Pro <span class="badge">v2.0</span></h1>
+                        <p class="subtitle">Sistem Pembuatan Sebut Harga Profesional</p>
                     </div>
                 </div>
-            </section>
+                <button type="button" class="btn-sidebar-toggle" onclick="app.toggleSidebar()" title="Buka sejarah">
+                    <i data-lucide="panel-left-open"></i>
+                </button>
+            </header>
 
-            <!-- Customer Information Section -->
-            <section class="section">
-                <h2><i data-lucide="user"></i> Maklumat Pelanggan</h2>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label for="customerName">Nama Pelanggan / Syarikat *</label>
-                        <input type="text" id="customerName" placeholder="Nama pelanggan atau syarikat" required>
+            <div class="form-container">
+                <!-- Company Info -->
+                <section class="section">
+                    <div class="section-header-with-action">
+                        <h2><i data-lucide="building-2"></i> Maklumat Syarikat</h2>
+                        <div class="template-controls">
+                            <select id="companyTemplate" class="input-sm" onchange="app.loadCompanyTemplate(this.value)">
+                                <option value="">Template syarikat...</option>
+                            </select>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.saveCompanyTemplate()">
+                                <i data-lucide="save"></i> Simpan Template
+                            </button>
+                            <button type="button" class="btn btn-sm btn-danger" onclick="app.deleteCompanyTemplate()">
+                                <i data-lucide="trash-2"></i>
+                            </button>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="customerAddress">Alamat Pelanggan *</label>
-                        <textarea id="customerAddress" rows="3" placeholder="Alamat pelanggan" required></textarea>
+                    <div class="form-grid">
+                        <div class="form-group full-width">
+                            <label for="companyLogo">Logo Syarikat</label>
+                            <input type="file" id="companyLogo" accept="image/*">
+                            <div id="logoPreview" class="logo-preview"></div>
+                        </div>
+                        <div class="form-group">
+                            <label for="companyName">Nama Syarikat <span class="required">*</span></label>
+                            <input type="text" id="companyName" placeholder="Contoh: ABC Trading Sdn Bhd" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="companyRegNo">No. Pendaftaran SSM <small>(12 digit)</small></label>
+                            <input type="text" id="companyRegNo" placeholder="202301234567" maxlength="12" pattern="\d{12}">
+                            <span class="validation-msg" id="val-regno"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="companyTaxNo">No. Cukai (SST/Tax ID)</label>
+                            <input type="text" id="companyTaxNo" placeholder="W12-3456789">
+                        </div>
+                        <div class="form-group full-width">
+                            <label for="companyAddress">Alamat Syarikat <span class="required">*</span></label>
+                            <textarea id="companyAddress" rows="3" placeholder="No. 123, Jalan Contoh, 50000 Kuala Lumpur" required></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="companyPhone">No. Telefon</label>
+                            <input type="tel" id="companyPhone" placeholder="+60 3-1234 5678">
+                            <span class="validation-msg" id="val-phone"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="companyEmail">Emel</label>
+                            <input type="email" id="companyEmail" placeholder="info@company.com">
+                            <span class="validation-msg" id="val-email"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="companyWebsite">Laman Web</label>
+                            <input type="url" id="companyWebsite" placeholder="www.company.com">
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="customerPhone">No. Telefon Pelanggan</label>
-                        <input type="tel" id="customerPhone" placeholder="No. telefon pelanggan">
+                </section>
+
+                <!-- Customer Info -->
+                <section class="section">
+                    <h2><i data-lucide="user"></i> Maklumat Pelanggan</h2>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="customerName">Nama Pelanggan / Syarikat <span class="required">*</span></label>
+                            <input type="text" id="customerName" placeholder="Nama pelanggan atau syarikat" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="customerPhone">No. Telefon Pelanggan</label>
+                            <input type="tel" id="customerPhone" placeholder="No. telefon pelanggan">
+                        </div>
+                        <div class="form-group">
+                            <label for="customerEmail">Emel Pelanggan</label>
+                            <input type="email" id="customerEmail" placeholder="emel@pelanggan.com">
+                        </div>
+                        <div class="form-group full-width">
+                            <label for="customerAddress">Alamat Pelanggan <span class="required">*</span></label>
+                            <textarea id="customerAddress" rows="3" placeholder="Alamat pelanggan" required></textarea>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="customerEmail">Emel Pelanggan</label>
-                        <input type="email" id="customerEmail" placeholder="emel@pelanggan.com">
+                </section>
+
+                <!-- Quotation Details -->
+                <section class="section">
+                    <h2><i data-lucide="clipboard-list"></i> Butiran Sebut Harga</h2>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="quotationNumber">No. Sebut Harga <span class="required">*</span></label>
+                            <div class="input-group">
+                                <input type="text" id="quotationNumber" placeholder="QT-2026-001" required readonly>
+                                <button type="button" class="btn btn-secondary" onclick="app.regenerateNumber()" title="Jana nombor baharu">
+                                    <i data-lucide="refresh-cw"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="quotationDate">Tarikh <span class="required">*</span></label>
+                            <input type="date" id="quotationDate" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="validUntil">Sah Sehingga</label>
+                            <input type="date" id="validUntil">
+                        </div>
+                        <div class="form-group">
+                            <label for="paymentTerms">Terma Pembayaran</label>
+                            <select id="paymentTerms">
+                                <option value="">Pilih terma</option>
+                                <option value="Tunai">Tunai</option>
+                                <option value="7 Hari">7 Hari</option>
+                                <option value="14 Hari">14 Hari</option>
+                                <option value="30 Hari">30 Hari</option>
+                                <option value="60 Hari">60 Hari</option>
+                                <option value="50% Deposit">50% Deposit</option>
+                            </select>
+                        </div>
                     </div>
+                </section>
+
+                <!-- Items -->
+                <section class="section">
+                    <h2><i data-lucide="package"></i> Senarai Item / Perkhidmatan</h2>
+                    <div class="items-table-container">
+                        <table class="items-table" id="itemsTable">
+                            <thead>
+                                <tr>
+                                    <th width="5%">Bil</th>
+                                    <th width="40%">Keterangan</th>
+                                    <th width="10%">Kuantiti</th>
+                                    <th width="15%">Harga Seunit (RM)</th>
+                                    <th width="15%">Jumlah (RM)</th>
+                                    <th width="10%">Tindakan</th>
+                                </tr>
+                            </thead>
+                            <tbody id="itemsBody">
+                            </tbody>
+                        </table>
+                        <button type="button" class="btn btn-secondary" onclick="app.addItem()">
+                            <i data-lucide="plus"></i> Tambah Item
+                        </button>
+                    </div>
+
+                    <div class="totals-section">
+                        <div class="totals-row">
+                            <span>Subtotal:</span>
+                            <span id="subtotal">RM 0.00</span>
+                        </div>
+                        <div class="totals-row">
+                            <span>
+                                Diskaun:
+                                <input type="number" id="discountPercent" placeholder="%" min="0" max="100" step="0.1" onchange="app.calculateTotals()">
+                            </span>
+                            <span id="discountAmount">RM 0.00</span>
+                        </div>
+                        <div class="totals-row">
+                            <span>
+                                Cukai (SST %):
+                                <input type="number" id="taxPercent" placeholder="%" min="0" max="100" step="0.1" value="6" onchange="app.calculateTotals()">
+                            </span>
+                            <span id="taxAmount">RM 0.00</span>
+                        </div>
+                        <div class="totals-row total">
+                            <span>Jumlah Keseluruhan:</span>
+                            <span id="grandTotal">RM 0.00</span>
+                        </div>
+                        <div class="totals-row amount-in-words" id="amountInWords"></div>
+                    </div>
+                </section>
+
+                <!-- Terms & Notes -->
+                <section class="section">
+                    <h2><i data-lucide="file-signature"></i> Terma &amp; Syarat</h2>
+                    <textarea id="termsConditions" rows="6" placeholder="Masukkan terma dan syarat..."></textarea>
+                </section>
+                <section class="section">
+                    <h2><i data-lucide="sticky-note"></i> Nota Tambahan</h2>
+                    <textarea id="notes" rows="3" placeholder="Sebarang nota atau mesej tambahan..."></textarea>
+                </section>
+
+                <!-- Digital Signature -->
+                <section class="section" id="signatureSection">
+                    <h2><i data-lucide="pen-tool"></i> Tandatangan Digital</h2>
+                    <div class="signature-grid">
+                        <div class="signature-box">
+                            <label>Tandatangan &amp; Cop Syarikat</label>
+                            <canvas id="companySignature" width="380" height="140"></canvas>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.clearSignature('company')">
+                                <i data-lucide="eraser"></i> Padam
+                            </button>
+                        </div>
+                        <div class="signature-box">
+                            <label>Pengesahan Pelanggan</label>
+                            <canvas id="customerSignature" width="380" height="140"></canvas>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.clearSignature('customer')">
+                                <i data-lucide="eraser"></i> Padam
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Action Buttons -->
+                <div class="action-buttons">
+                    <button type="button" class="btn btn-primary" onclick="app.generatePreview()">
+                        <i data-lucide="eye"></i> Pratonton
+                    </button>
+                    <button type="button" class="btn btn-success" onclick="app.generatePDF()">
+                        <i data-lucide="download"></i> Muat Turun PDF
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="app.printQuotation()">
+                        <i data-lucide="printer"></i> Cetak
+                    </button>
+                    <button type="button" class="btn btn-info" onclick="app.saveQuotation()">
+                        <i data-lucide="save"></i> Simpan ke Sejarah
+                    </button>
+                    <button type="button" class="btn btn-warning" onclick="app.loadQuotationFile()">
+                        <i data-lucide="folder-open"></i> Buka Fail JSON
+                    </button>
+                    <button type="button" class="btn btn-danger" onclick="app.resetForm()">
+                        <i data-lucide="rotate-ccw"></i> Reset
+                    </button>
                 </div>
-            </section>
 
-            <!-- Quotation Details Section -->
-            <section class="section">
-                <h2><i data-lucide="clipboard-list"></i> Butiran Sebut Harga</h2>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label for="quotationNumber">No. Sebut Harga *</label>
-                        <input type="text" id="quotationNumber" placeholder="QT-2026-001" required>
+                <!-- History Section (inline for mobile visibility) -->
+                <section class="section history-inline" id="historyInline">
+                    <h2><i data-lucide="archive"></i> Senarai Sebut Harga Tersimpan</h2>
+                    <div class="history-toolbar">
+                        <input type="text" id="historySearchInline" placeholder="Cari sebut harga..." oninput="app.filterHistory(this.value)">
                     </div>
-                    <div class="form-group">
-                        <label for="quotationDate">Tarikh *</label>
-                        <input type="date" id="quotationDate" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="validUntil">Sah Sehingga</label>
-                        <input type="date" id="validUntil">
-                    </div>
-                    <div class="form-group">
-                        <label for="paymentTerms">Terma Pembayaran</label>
-                        <select id="paymentTerms">
-                            <option value="">Pilih terma</option>
-                            <option value="Tunai">Tunai</option>
-                            <option value="7 Hari">7 Hari</option>
-                            <option value="14 Hari">14 Hari</option>
-                            <option value="30 Hari">30 Hari</option>
-                            <option value="60 Hari">60 Hari</option>
-                            <option value="50% Deposit">50% Deposit</option>
-                        </select>
-                    </div>
-                </div>
-            </section>
+                    <div class="history-list" id="historyListInline"></div>
+                </section>
+            </div>
 
-            <!-- Items Section -->
-            <section class="section">
-                <h2><i data-lucide="package"></i> Senarai Item / Perkhidmatan</h2>
-                <div class="items-table-container">
-                    <table class="items-table" id="itemsTable">
-                        <thead>
-                            <tr>
-                                <th width="5%">Bil</th>
-                                <th width="40%">Keterangan</th>
-                                <th width="10%">Kuantiti</th>
-                                <th width="15%">Harga Seunit (RM)</th>
-                                <th width="15%">Jumlah (RM)</th>
-                                <th width="10%">Tindakan</th>
-                            </tr>
-                        </thead>
-                        <tbody id="itemsBody">
-                            <!-- Items will be added here -->
-                        </tbody>
-                    </table>
-                    <button type="button" class="btn btn-secondary" onclick="addItem()"><i data-lucide="plus"></i> Tambah Item</button>
-                </div>
+            <footer class="footer">
+                <p>&copy; 2026 Quotation Maker Pro v2.0. Semua hak terpelihara.</p>
+            </footer>
+        </main>
+    </div>
 
-                <!-- Totals Section -->
-                <div class="totals-section">
-                    <div class="totals-row">
-                        <span>Subtotal:</span>
-                        <span id="subtotal">RM 0.00</span>
-                    </div>
-                    <div class="totals-row">
-                        <span>
-                            Diskaun:
-                            <input type="number" id="discountPercent" placeholder="%" min="0" max="100" step="0.1" onchange="calculateTotals()">
-                        </span>
-                        <span id="discountAmount">RM 0.00</span>
-                    </div>
-                    <div class="totals-row">
-                        <span>
-                            Cukai (SST %):
-                            <input type="number" id="taxPercent" placeholder="%" min="0" max="100" step="0.1" value="6" onchange="calculateTotals()">
-                        </span>
-                        <span id="taxAmount">RM 0.00</span>
-                    </div>
-                    <div class="totals-row total">
-                        <span>Jumlah Keseluruhan:</span>
-                        <span id="grandTotal">RM 0.00</span>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Terms and Conditions -->
-            <section class="section">
-                <h2><i data-lucide="file-signature"></i> Terma & Syarat</h2>
-                <textarea id="termsConditions" rows="6" placeholder="Masukkan terma dan syarat..."></textarea>
-                <div class="default-terms">
-                    <p><strong>Terma Standard:</strong></p>
-                    <ul>
-                        <li>Harga sah sehingga tarikh yang dinyatakan</li>
-                        <li>Pembayaran mengikut terma yang dipersetujui</li>
-                        <li>Barang tidak boleh dipulangkan selepas pembelian</li>
-                        <li>Masa penghantaran: 7-14 hari bekerja</li>
-                    </ul>
-                </div>
-            </section>
-
-            <!-- Notes Section -->
-            <section class="section">
-                <h2><i data-lucide="sticky-note"></i> Nota Tambahan</h2>
-                <textarea id="notes" rows="3" placeholder="Sebarang nota atau mesej tambahan..."></textarea>
-            </section>
-
-            <!-- Action Buttons -->
-            <div class="action-buttons">
-                <button type="button" class="btn btn-primary" onclick="generatePreview()"><i data-lucide="eye"></i> Pratonton</button>
-                <button type="button" class="btn btn-success" onclick="generatePDF()"><i data-lucide="download"></i> Muat Turun PDF</button>
-                <button type="button" class="btn btn-secondary" onclick="printQuotation()"><i data-lucide="printer"></i> Cetak</button>
-                <button type="button" class="btn btn-info" onclick="saveQuotation()"><i data-lucide="save"></i> Simpan</button>
-                <button type="button" class="btn btn-warning" onclick="loadQuotation()"><i data-lucide="folder-open"></i> Buka Fail</button>
+    <!-- Preview Modal -->
+    <div id="previewModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Pratonton Sebut Harga</h2>
+                <button class="close-btn" onclick="app.closePreview()">&times;</button>
+            </div>
+            <div id="quotationPreview" class="quotation-preview"></div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="app.closePreview()">Tutup</button>
+                <button class="btn btn-success" onclick="app.generatePDF()">Muat Turun PDF</button>
             </div>
         </div>
+    </div>
 
-        <!-- Preview Modal -->
-        <div id="previewModal" class="modal">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2>Pratonton Sebut Harga</h2>
-                    <button class="close-btn" onclick="closePreview()">&times;</button>
-                </div>
-                <div id="quotationPreview" class="quotation-preview">
-                    <!-- Preview content will be generated here -->
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" onclick="closePreview()">Tutup</button>
-                    <button class="btn btn-success" onclick="generatePDF()">Muat Turun PDF</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Footer -->
-        <footer class="footer">
-            <p>&copy; 2026 Quotation Maker Pro. Semua hak terpelihara.</p>
-        </footer>
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="spinner-lg"></div>
+        <p>Sedang memproses...</p>
     </div>
 
     <script src="script.js"></script>
-    <script>
-      lucide.createIcons();
-    </script>
 </body>
 </html>
