@@ -1,0 +1,8 @@
+node_modules/
+*.log
+.DS_Store
+quotation-*.png
+!quotation-preview.png
+automate-demo.js
+package-lock.json
+package.json
