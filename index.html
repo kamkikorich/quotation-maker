@@ -3,74 +3,91 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quotation Maker Pro v2.0</title>
+    <meta name="description" content="Sistem Pembuatan Sebut Harga Profesional untuk Perniagaan Malaysia">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Quotation Pro">
+    
+    <title>Quotation Maker Pro v2.1</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%230f172a' width='100' height='100' rx='20'/%3E%3Ctext y='.9em' x='50' text-anchor='middle' font-size='60' fill='white'%3E📄%3C/text%3E%3C/svg%3E">
+    
+    <!-- Fonts & Icons -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <!-- Styles & Config -->
     <link rel="stylesheet" href="styles.css">
+    <script src="config.js"></script>
 </head>
 <body>
     <div class="app-layout">
         <!-- Sidebar: History -->
-        <aside class="sidebar" id="historySidebar">
+        <aside class="sidebar" id="historySidebar" role="complementary" aria-label="Sejarah sebut harga">
             <div class="sidebar-header">
-                <h3><i data-lucide="history"></i> Sejarah</h3>
-                <button type="button" class="btn-close-sidebar" onclick="app.toggleSidebar()">&times;</button>
+                <h3><i data-lucide="history" aria-hidden="true"></i> Sejarah</h3>
+                <button type="button" class="btn-close-sidebar" onclick="app.toggleSidebar()" aria-label="Tutup sidebar">&times;</button>
             </div>
             <div class="history-search">
-                <input type="text" id="historySearch" placeholder="Cari sebut harga..." oninput="app.filterHistory(this.value)">
+                <input type="text" id="historySearch" placeholder="Cari sebut harga..." aria-label="Cari dalam sejarah">
             </div>
-            <div class="history-list" id="historyList"></div>
+            <div class="history-list" id="historyList" role="list"></div>
         </aside>
 
         <!-- Main Content -->
-        <main class="main-content">
+        <main class="main-content" role="main">
             <!-- Header -->
-            <header class="header">
+            <header class="header" role="banner">
                 <div class="header-content">
-                    <i data-lucide="file-text" class="header-icon"></i>
+                    <i data-lucide="file-text" class="header-icon" aria-hidden="true"></i>
                     <div>
-                        <h1>Quotation Maker Pro <span class="badge">v2.0</span></h1>
+                        <h1>Quotation Maker Pro <span class="badge">v2.1</span></h1>
                         <p class="subtitle">Sistem Pembuatan Sebut Harga Profesional</p>
                     </div>
                 </div>
-                <button type="button" class="btn-sidebar-toggle" onclick="app.toggleSidebar()" title="Buka sejarah">
-                    <i data-lucide="panel-left-open"></i>
+                <button type="button" class="btn-sidebar-toggle" onclick="app.toggleSidebar()" title="Buka sejarah" aria-label="Buka sidebar sejarah">
+                    <i data-lucide="panel-left-open" aria-hidden="true"></i>
                 </button>
             </header>
 
             <div class="form-container">
                 <!-- Company Info -->
-                <section class="section">
+                <section class="section" aria-labelledby="company-info-heading">
                     <div class="section-header-with-action">
-                        <h2><i data-lucide="building-2"></i> Maklumat Syarikat</h2>
+                        <h2 id="company-info-heading"><i data-lucide="building-2" aria-hidden="true"></i> Maklumat Syarikat</h2>
                         <div class="template-controls">
-                            <select id="companyTemplate" class="input-sm" onchange="app.loadCompanyTemplate(this.value)">
+                            <select id="companyTemplate" class="input-sm" onchange="app.loadCompanyTemplate(this.value)" aria-label="Pilih template syarikat">
                                 <option value="">Template syarikat...</option>
                             </select>
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.saveCompanyTemplate()">
-                                <i data-lucide="save"></i> Simpan Template
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.saveCompanyTemplate()" aria-label="Simpan template semasa">
+                                <i data-lucide="save" aria-hidden="true"></i> Simpan Template
                             </button>
-                            <button type="button" class="btn btn-sm btn-danger" onclick="app.deleteCompanyTemplate()">
-                                <i data-lucide="trash-2"></i>
+                            <button type="button" class="btn btn-sm btn-danger" onclick="app.deleteCompanyTemplate()" aria-label="Padam template">
+                                <i data-lucide="trash-2" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
                     <div class="form-grid">
                         <div class="form-group full-width">
                             <label for="companyLogo">Logo Syarikat</label>
-                            <input type="file" id="companyLogo" accept="image/*">
-                            <div id="logoPreview" class="logo-preview"></div>
+                            <input type="file" id="companyLogo" accept="image/*" aria-describedby="logo-help">
+                            <small id="logo-help" class="form-help">PNG/JPG, max 5MB</small>
+                            <div id="logoPreview" class="logo-preview" role="img" aria-label="Pratonton logo"></div>
                         </div>
                         <div class="form-group">
                             <label for="companyName">Nama Syarikat <span class="required">*</span></label>
-                            <input type="text" id="companyName" placeholder="Contoh: ABC Trading Sdn Bhd" required>
+                            <input type="text" id="companyName" placeholder="Contoh: ABC Trading Sdn Bhd" required aria-required="true">
                         </div>
                         <div class="form-group">
                             <label for="companyRegNo">No. Pendaftaran SSM <small>(12 digit)</small></label>
-                            <input type="text" id="companyRegNo" placeholder="202301234567" maxlength="12" pattern="\d{12}">
+                            <input type="text" id="companyRegNo" placeholder="202301234567" maxlength="12" pattern="\d{12}" aria-describedby="ssm-help">
+                            <small id="ssm-help" class="form-help">Contoh: 202301234567</small>
                             <span class="validation-msg" id="val-regno"></span>
                         </div>
                         <div class="form-group">
@@ -79,16 +96,17 @@
                         </div>
                         <div class="form-group full-width">
                             <label for="companyAddress">Alamat Syarikat <span class="required">*</span></label>
-                            <textarea id="companyAddress" rows="3" placeholder="No. 123, Jalan Contoh, 50000 Kuala Lumpur" required></textarea>
+                            <textarea id="companyAddress" rows="3" placeholder="No. 123, Jalan Contoh, 50000 Kuala Lumpur" required aria-required="true"></textarea>
                         </div>
                         <div class="form-group">
                             <label for="companyPhone">No. Telefon</label>
-                            <input type="tel" id="companyPhone" placeholder="+60 3-1234 5678">
+                            <input type="tel" id="companyPhone" placeholder="+60 3-1234 5678" aria-describedby="phone-help">
+                            <small id="phone-help" class="form-help">Format: +60 12-345 6789</small>
                             <span class="validation-msg" id="val-phone"></span>
                         </div>
                         <div class="form-group">
                             <label for="companyEmail">Emel</label>
-                            <input type="email" id="companyEmail" placeholder="info@company.com">
+                            <input type="email" id="companyEmail" placeholder="info@company.com" aria-describedby="email-help">
                             <span class="validation-msg" id="val-email"></span>
                         </div>
                         <div class="form-group">
@@ -99,12 +117,12 @@
                 </section>
 
                 <!-- Customer Info -->
-                <section class="section">
-                    <h2><i data-lucide="user"></i> Maklumat Pelanggan</h2>
+                <section class="section" aria-labelledby="customer-info-heading">
+                    <h2 id="customer-info-heading"><i data-lucide="user" aria-hidden="true"></i> Maklumat Pelanggan</h2>
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="customerName">Nama Pelanggan / Syarikat <span class="required">*</span></label>
-                            <input type="text" id="customerName" placeholder="Nama pelanggan atau syarikat" required>
+                            <input type="text" id="customerName" placeholder="Nama pelanggan atau syarikat" required aria-required="true">
                         </div>
                         <div class="form-group">
                             <label for="customerPhone">No. Telefon Pelanggan</label>
@@ -116,27 +134,27 @@
                         </div>
                         <div class="form-group full-width">
                             <label for="customerAddress">Alamat Pelanggan <span class="required">*</span></label>
-                            <textarea id="customerAddress" rows="3" placeholder="Alamat pelanggan" required></textarea>
+                            <textarea id="customerAddress" rows="3" placeholder="Alamat pelanggan" required aria-required="true"></textarea>
                         </div>
                     </div>
                 </section>
 
                 <!-- Quotation Details -->
-                <section class="section">
-                    <h2><i data-lucide="clipboard-list"></i> Butiran Sebut Harga</h2>
+                <section class="section" aria-labelledby="quotation-details-heading">
+                    <h2 id="quotation-details-heading"><i data-lucide="clipboard-list" aria-hidden="true"></i> Butiran Sebut Harga</h2>
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="quotationNumber">No. Sebut Harga <span class="required">*</span></label>
                             <div class="input-group">
-                                <input type="text" id="quotationNumber" placeholder="QT-2026-001" required readonly>
-                                <button type="button" class="btn btn-secondary" onclick="app.regenerateNumber()" title="Jana nombor baharu">
-                                    <i data-lucide="refresh-cw"></i>
+                                <input type="text" id="quotationNumber" placeholder="QT-2026-001" required readonly aria-readonly="true">
+                                <button type="button" class="btn btn-secondary" onclick="app.regenerateNumber()" title="Jana nombor baharu" aria-label="Jana nombor baharu">
+                                    <i data-lucide="refresh-cw" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </div>
                         <div class="form-group">
                             <label for="quotationDate">Tarikh <span class="required">*</span></label>
-                            <input type="date" id="quotationDate" required>
+                            <input type="date" id="quotationDate" required aria-required="true">
                         </div>
                         <div class="form-group">
                             <label for="validUntil">Sah Sehingga</label>
@@ -144,7 +162,7 @@
                         </div>
                         <div class="form-group">
                             <label for="paymentTerms">Terma Pembayaran</label>
-                            <select id="paymentTerms">
+                            <select id="paymentTerms" aria-label="Pilih terma pembayaran">
                                 <option value="">Pilih terma</option>
                                 <option value="Tunai">Tunai</option>
                                 <option value="7 Hari">7 Hari</option>
@@ -158,132 +176,133 @@
                 </section>
 
                 <!-- Items -->
-                <section class="section">
-                    <h2><i data-lucide="package"></i> Senarai Item / Perkhidmatan</h2>
-                    <div class="items-table-container">
-                        <table class="items-table" id="itemsTable">
+                <section class="section" aria-labelledby="items-heading">
+                    <h2 id="items-heading"><i data-lucide="package" aria-hidden="true"></i> Senarai Item / Perkhidmatan</h2>
+                    <div class="items-table-container" role="region" aria-label="Jadual item" tabindex="0">
+                        <table class="items-table" id="itemsTable" aria-describedby="items-heading">
                             <thead>
                                 <tr>
-                                    <th width="5%">Bil</th>
-                                    <th width="40%">Keterangan</th>
-                                    <th width="10%">Kuantiti</th>
-                                    <th width="15%">Harga Seunit (RM)</th>
-                                    <th width="15%">Jumlah (RM)</th>
-                                    <th width="10%">Tindakan</th>
+                                    <th scope="col" width="5%">Bil</th>
+                                    <th scope="col" width="40%">Keterangan</th>
+                                    <th scope="col" width="10%">Kuantiti</th>
+                                    <th scope="col" width="15%">Harga Seunit (RM)</th>
+                                    <th scope="col" width="15%">Jumlah (RM)</th>
+                                    <th scope="col" width="10%">Tindakan</th>
                                 </tr>
                             </thead>
-                            <tbody id="itemsBody">
+                            <tbody id="itemsBody" role="rowgroup">
                             </tbody>
                         </table>
-                        <button type="button" class="btn btn-secondary" onclick="app.addItem()">
-                            <i data-lucide="plus"></i> Tambah Item
+                        <button type="button" class="btn btn-secondary" onclick="app.addItem()" aria-label="Tambah item baharu">
+                            <i data-lucide="plus" aria-hidden="true"></i> Tambah Item
                         </button>
                     </div>
 
-                    <div class="totals-section">
+                    <div class="totals-section" role="region" aria-label="Ringkasan harga">
                         <div class="totals-row">
                             <span>Subtotal:</span>
-                            <span id="subtotal">RM 0.00</span>
+                            <span id="subtotal" aria-live="polite">RM 0.00</span>
                         </div>
                         <div class="totals-row">
                             <span>
                                 Diskaun:
-                                <input type="number" id="discountPercent" placeholder="%" min="0" max="100" step="0.1" onchange="app.calculateTotals()">
+                                <input type="number" id="discountPercent" placeholder="%" min="0" max="100" step="0.1" onchange="app.calculateTotals()" aria-label="Peratus diskaun">
                             </span>
-                            <span id="discountAmount">RM 0.00</span>
+                            <span id="discountAmount" aria-live="polite">RM 0.00</span>
                         </div>
                         <div class="totals-row">
                             <span>
                                 Cukai (SST %):
-                                <input type="number" id="taxPercent" placeholder="%" min="0" max="100" step="0.1" value="6" onchange="app.calculateTotals()">
+                                <input type="number" id="taxPercent" placeholder="%" min="0" max="100" step="0.1" value="6" onchange="app.calculateTotals()" aria-label="Peratus cukai">
                             </span>
-                            <span id="taxAmount">RM 0.00</span>
+                            <span id="taxAmount" aria-live="polite">RM 0.00</span>
                         </div>
                         <div class="totals-row total">
                             <span>Jumlah Keseluruhan:</span>
-                            <span id="grandTotal">RM 0.00</span>
+                            <span id="grandTotal" aria-live="polite" aria-atomic="true">RM 0.00</span>
                         </div>
-                        <div class="totals-row amount-in-words" id="amountInWords"></div>
+                        <div class="totals-row amount-in-words" id="amountInWords" aria-live="polite"></div>
                     </div>
                 </section>
 
                 <!-- Terms & Notes -->
-                <section class="section">
-                    <h2><i data-lucide="file-signature"></i> Terma &amp; Syarat</h2>
-                    <textarea id="termsConditions" rows="6" placeholder="Masukkan terma dan syarat..."></textarea>
+                <section class="section" aria-labelledby="terms-heading">
+                    <h2 id="terms-heading"><i data-lucide="file-signature" aria-hidden="true"></i> Terma &amp; Syarat</h2>
+                    <textarea id="termsConditions" rows="6" placeholder="Masukkan terma dan syarat..." aria-label="Terma dan syarat"></textarea>
                 </section>
-                <section class="section">
-                    <h2><i data-lucide="sticky-note"></i> Nota Tambahan</h2>
-                    <textarea id="notes" rows="3" placeholder="Sebarang nota atau mesej tambahan..."></textarea>
+                <section class="section" aria-labelledby="notes-heading">
+                    <h2 id="notes-heading"><i data-lucide="sticky-note" aria-hidden="true"></i> Nota Tambahan</h2>
+                    <textarea id="notes" rows="3" placeholder="Sebarang nota atau mesej tambahan..." aria-label="Nota tambahan"></textarea>
                 </section>
 
                 <!-- Digital Signature -->
-                <section class="section" id="signatureSection">
-                    <h2><i data-lucide="pen-tool"></i> Tandatangan Digital</h2>
+                <section class="section" id="signatureSection" aria-labelledby="signature-heading">
+                    <h2 id="signature-heading"><i data-lucide="pen-tool" aria-hidden="true"></i> Tandatangan Digital</h2>
                     <div class="signature-grid">
                         <div class="signature-box">
-                            <label>Tandatangan &amp; Cop Syarikat</label>
-                            <canvas id="companySignature" width="380" height="140"></canvas>
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.clearSignature('company')">
-                                <i data-lucide="eraser"></i> Padam
+                            <label for="companySignature">Tandatangan &amp; Cop Syarikat</label>
+                            <canvas id="companySignature" width="380" height="140" role="img" aria-label="Kanvas tandatangan syarikat"></canvas>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.clearSignature('company')" aria-label="Padam tandatangan syarikat">
+                                <i data-lucide="eraser" aria-hidden="true"></i> Padam
                             </button>
                         </div>
                         <div class="signature-box">
-                            <label>Pengesahan Pelanggan</label>
-                            <canvas id="customerSignature" width="380" height="140"></canvas>
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.clearSignature('customer')">
-                                <i data-lucide="eraser"></i> Padam
+                            <label for="customerSignature">Pengesahan Pelanggan</label>
+                            <canvas id="customerSignature" width="380" height="140" role="img" aria-label="Kanvas tandatangan pelanggan"></canvas>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="app.clearSignature('customer')" aria-label="Padam tandatangan pelanggan">
+                                <i data-lucide="eraser" aria-hidden="true"></i> Padam
                             </button>
                         </div>
                     </div>
                 </section>
 
                 <!-- Action Buttons -->
-                <div class="action-buttons">
-                    <button type="button" class="btn btn-primary" onclick="app.generatePreview()">
-                        <i data-lucide="eye"></i> Pratonton
+                <div class="action-buttons" role="group" aria-label="Tindakan">
+                    <button type="button" class="btn btn-primary" onclick="app.generatePreview()" aria-label="Lihat pratonton">
+                        <i data-lucide="eye" aria-hidden="true"></i> Pratonton
                     </button>
-                    <button type="button" class="btn btn-success" onclick="app.generatePDF()">
-                        <i data-lucide="download"></i> Muat Turun PDF
+                    <button type="button" class="btn btn-success" onclick="app.generatePDF()" aria-label="Muat turun PDF">
+                        <i data-lucide="download" aria-hidden="true"></i> Muat Turun PDF
                     </button>
-                    <button type="button" class="btn btn-secondary" onclick="app.printQuotation()">
-                        <i data-lucide="printer"></i> Cetak
+                    <button type="button" class="btn btn-secondary" onclick="app.printQuotation()" aria-label="Cetak">
+                        <i data-lucide="printer" aria-hidden="true"></i> Cetak
                     </button>
-                    <button type="button" class="btn btn-info" onclick="app.saveQuotation()">
-                        <i data-lucide="save"></i> Simpan ke Sejarah
+                    <button type="button" class="btn btn-info" onclick="app.saveQuotation()" aria-label="Simpan ke sejarah">
+                        <i data-lucide="save" aria-hidden="true"></i> Simpan ke Sejarah
                     </button>
-                    <button type="button" class="btn btn-warning" onclick="app.loadQuotationFile()">
-                        <i data-lucide="folder-open"></i> Buka Fail JSON
+                    <button type="button" class="btn btn-warning" onclick="app.loadQuotationFile()" aria-label="Buka fail JSON">
+                        <i data-lucide="folder-open" aria-hidden="true"></i> Buka Fail JSON
                     </button>
-                    <button type="button" class="btn btn-danger" onclick="app.resetForm()">
-                        <i data-lucide="rotate-ccw"></i> Reset
+                    <button type="button" class="btn btn-danger" onclick="app.resetForm()" aria-label="Reset borang">
+                        <i data-lucide="rotate-ccw" aria-hidden="true"></i> Reset
                     </button>
                 </div>
 
                 <!-- History Section (inline for mobile visibility) -->
-                <section class="section history-inline" id="historyInline">
-                    <h2><i data-lucide="archive"></i> Senarai Sebut Harga Tersimpan</h2>
+                <section class="section history-inline" id="historyInline" aria-labelledby="history-heading">
+                    <h2 id="history-heading"><i data-lucide="archive" aria-hidden="true"></i> Senarai Sebut Harga Tersimpan</h2>
                     <div class="history-toolbar">
-                        <input type="text" id="historySearchInline" placeholder="Cari sebut harga..." oninput="app.filterHistory(this.value)">
+                        <input type="text" id="historySearchInline" placeholder="Cari sebut harga..." aria-label="Cari dalam sejarah">
                     </div>
-                    <div class="history-list" id="historyListInline"></div>
+                    <div class="history-list" id="historyListInline" role="list"></div>
                 </section>
             </div>
 
-            <footer class="footer">
-                <p>&copy; 2026 Quotation Maker Pro v2.0. Semua hak terpelihara.</p>
+            <footer class="footer" role="contentinfo">
+                <p>&copy; 2026 Quotation Maker Pro v2.1. Semua hak terpelihara.</p>
+                <p id="offline-indicator" style="display:none;" role="status">📴 Anda sedang offline</p>
             </footer>
         </main>
     </div>
 
     <!-- Preview Modal -->
-    <div id="previewModal" class="modal">
+    <div id="previewModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>Pratonton Sebut Harga</h2>
-                <button class="close-btn" onclick="app.closePreview()">&times;</button>
+                <h2 id="modal-title">Pratonton Sebut Harga</h2>
+                <button class="close-btn" onclick="app.closePreview()" aria-label="Tutup pratonton">&times;</button>
             </div>
-            <div id="quotationPreview" class="quotation-preview"></div>
+            <div id="quotationPreview" class="quotation-preview" role="document"></div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="app.closePreview()">Tutup</button>
                 <button class="btn btn-success" onclick="app.generatePDF()">Muat Turun PDF</button>
@@ -292,11 +311,50 @@
     </div>
 
     <!-- Loading Overlay -->
-    <div id="loadingOverlay" class="loading-overlay">
+    <div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite">
         <div class="spinner-lg"></div>
         <p>Sedang memproses...</p>
     </div>
 
+    <!-- App Scripts -->
     <script src="script.js"></script>
+    <script>
+        // PWA Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then((registration) => {
+                        console.log('SW registered:', registration.scope);
+                        
+                        // Check for updates
+                        registration.addEventListener('updatefound', () => {
+                            const newWorker = registration.installing;
+                            newWorker.addEventListener('statechange', () => {
+                                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                    if (confirm('Versi baharu tersedia! Reload untuk update?')) {
+                                        window.location.reload();
+                                    }
+                                }
+                            });
+                        });
+                    })
+                    .catch((error) => {
+                        console.error('SW registration failed:', error);
+                    });
+            });
+            
+            // Online/Offline status
+            const updateOnlineStatus = () => {
+                const indicator = document.getElementById('offline-indicator');
+                if (indicator) {
+                    indicator.style.display = navigator.onLine ? 'none' : 'block';
+                }
+            };
+            
+            window.addEventListener('online', updateOnlineStatus);
+            window.addEventListener('offline', updateOnlineStatus);
+            updateOnlineStatus();
+        }
+    </script>
 </body>
 </html>

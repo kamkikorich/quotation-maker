@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quotation Maker Pro - Unit Tests</title>
+    <style>
+        body { font-family: 'Inter', system-ui, sans-serif; max-width: 1200px; margin: 40px auto; padding: 20px; background: #f1f5f9; }
+        h1 { color: #0f172a; margin-bottom: 10px; }
+        .test-suite { background: white; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .test-suite h2 { color: #334155; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+        .test { padding: 10px; margin: 5px 0; border-radius: 4px; display: flex; align-items: center; gap: 10px; }
+        .test.pass { background: #dcfce7; border-left: 4px solid #10b981; }
+        .test.fail { background: #fee2e2; border-left: 4px solid #ef4444; }
+        .test.skip { background: #f1f5f9; border-left: 4px solid #94a3b8; }
+        .icon { font-weight: bold; font-size: 1.2em; }
+        .pass .icon { color: #10b981; }
+        .fail .icon { color: #ef4444; }
+        .test-name { flex: 1; }
+        .test-error { font-size: 0.85em; color: #b91c1c; margin-top: 4px; }
+        .summary { background: white; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .summary-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-top: 15px; }
+        .stat { padding: 15px; border-radius: 6px; text-align: center; }
+        .stat-total { background: #f1f5f9; }
+        .stat-pass { background: #dcfce7; color: #166534; }
+        .stat-fail { background: #fee2e2; color: #991b1b; }
+        .stat-skip { background: #f1f5f9; color: #475569; }
+        .stat-value { font-size: 2em; font-weight: bold; display: block; }
+        .stat-label { font-size: 0.85em; color: #64748b; }
+        .btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 1em; font-weight: 500; margin-right: 10px; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-secondary { background: white; color: #334155; border: 1px solid #cbd5e1; }
+        .btn-secondary:hover { background: #f8fafc; }
+        .controls { margin-bottom: 20px; }
+        code { background: #1e293b; color: #e2e8f0; padding: 2px 6px; border-radius: 3px; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Quotation Maker Pro - Unit Tests</h1>
+    <p>Automated tests for critical functions</p>
+    
+    <div class="controls">
+        <button class="btn btn-primary" onclick="runAllTests()">Run All Tests</button>
+        <button class="btn btn-secondary" onclick="location.href='../index.html'">Back to App</button>
+    </div>
+    
+    <div class="summary" id="summary" style="display:none;">
+        <h2>Test Summary</h2>
+        <div class="summary-stats">
+            <div class="stat stat-total"><span class="stat-value" id="stat-total">0</span><span class="stat-label">Total</span></div>
+            <div class="stat stat-pass"><span class="stat-value" id="stat-pass">0</span><span class="stat-label">Passed</span></div>
+            <div class="stat stat-fail"><span class="stat-value" id="stat-fail">0</span><span class="stat-label">Failed</span></div>
+            <div class="stat stat-skip"><span class="stat-value" id="stat-skip">0</span><span class="stat-label">Skipped</span></div>
+        </div>
+    </div>
+    
+    <div id="test-results"></div>
+
+    <script src="../config.js"></script>
+    <script src="tests.js"></script>
+</body>
+</html>
