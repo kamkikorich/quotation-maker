@@ -652,34 +652,126 @@ class QuotationApp {
 
     generateQuotationHTML(data) {
         const esc = this._esc.bind(this);
-        const itemsHTML = data.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.description)}</td><td style="text-align:center">${esc(String(it.quantity))}</td><td style="text-align:right">${this.formatCurrency(it.price)}</td><td style="text-align:right">${this.formatCurrency(it.total)}</td></tr>`).join('');
-        const termsList = data.termsConditions.split('\n').filter(l => l.trim()).map(l => `<li>${esc(l.replace(/^\d+\.\s*/, ''))}</li>`).join('');
 
-        const sigCompany = data.signatures?.company ? `<div class="signature-preview-box"><img class="sig-img" src="${data.signatures.company}" alt="Tandatangan Syarikat"><div class="signature-preview-line"><p><strong>${esc(data.companyName)}</strong></p><p>Tandatangan &amp; Cop Rasmi</p></div></div>` : '';
-        const sigCustomer = data.signatures?.customer ? `<div class="signature-preview-box"><img class="sig-img" src="${data.signatures.customer}" alt="Tandatangan Pelanggan"><div class="signature-preview-line"><p><strong>${esc(data.customerName)}</strong></p><p>Pengesahan Pelanggan</p></div></div>` : '';
-        const sigHTML = (sigCompany || sigCustomer) ? `<div class="quotation-signature">${sigCompany}${sigCustomer}</div>` : `<div class="quotation-signature"><div class="signature-preview-box"><div class="signature-preview-line"><p><strong>${esc(data.companyName)}</strong></p><p>Tandatangan &amp; Cop Rasmi</p></div></div><div class="signature-preview-box"><div class="signature-preview-line"><p><strong>${esc(data.customerName)}</strong></p><p>Pengesahan Pelanggan</p></div></div></div>`;
+        // Items rows
+        const itemsHTML = data.items.map((it, i) =>
+            `<tr>
+                <td style="text-align:center;width:8mm">${i + 1}</td>
+                <td>${esc(it.description)}</td>
+                <td style="text-align:center;width:15mm">${esc(String(it.quantity))}</td>
+                <td style="text-align:right;width:25mm">${this.formatCurrency(it.price)}</td>
+                <td style="text-align:right;width:25mm;font-weight:600">${this.formatCurrency(it.total)}</td>
+            </tr>`
+        ).join('');
+
+        // Terms — numbered list
+        const termsList = data.termsConditions
+            .split('\n').filter(l => l.trim())
+            .map((l, i) => `<li>${esc(l.replace(/^\d+\.\s*/, ''))}</li>`).join('');
+
+        // Amount in words
+        const amountWords = data.grandTotal > 0
+            ? `<p class="quotation-amount-words">Jumlah dalam perkataan: <em>${this.numberToWords(data.grandTotal)} sahaja</em></p>` : '';
+
+        // Signatures
+        const makeSig = (imgData, label, sublabel) => `
+            <div class="signature-preview-box">
+                ${imgData ? `<img class="sig-img" src="${imgData}" alt="${esc(label)}">` : ''}
+                <div class="signature-preview-line">
+                    <p><strong>${esc(label)}</strong></p>
+                    <p>${esc(sublabel)}</p>
+                </div>
+            </div>`;
+
+        const sigHTML = `<div class="quotation-signature">
+            ${makeSig(data.signatures?.company, data.companyName, 'Tandatangan & Cop Rasmi')}
+            ${makeSig(data.signatures?.customer, data.customerName, 'Pengesahan Pelanggan')}
+        </div>`;
+
+        // Reference row items
+        const refItems = [
+            { label: 'No. Sebut Harga', value: data.quotationNumber },
+            { label: 'Tarikh', value: this.formatDate(data.quotationDate) },
+            data.validUntil ? { label: 'Sah Sehingga', value: this.formatDate(data.validUntil) } : null,
+            data.paymentTerms ? { label: 'Terma Bayaran', value: data.paymentTerms } : null,
+        ].filter(Boolean);
+
+        const refRowHTML = refItems.map(r =>
+            `<div class="ref-item"><span class="ref-label">${esc(r.label)}</span><span class="ref-value">${esc(r.value)}</span></div>`
+        ).join('');
 
         return `<div class="quotation-paper" role="document" aria-label="Pratonton sebut harga">
+
+            <!-- Header: Logo + Title -->
             <div class="quotation-header">
-                ${data.companyLogo ? `<div class="quotation-logo"><img src="${data.companyLogo}" alt="Logo syarikat"></div>` : '<div></div>'}
-                <div class="quotation-title"><h1>SEBUT HARGA</h1><div class="quotation-meta"><p><strong>No. Sebut Harga:</strong> ${esc(data.quotationNumber)}</p><p><strong>Tarikh:</strong> ${this.formatDate(data.quotationDate)}</p>${data.validUntil ? `<p><strong>Sah Sehingga:</strong> ${this.formatDate(data.validUntil)}</p>` : ''}</div></div>
+                <div class="quotation-logo">
+                    ${data.companyLogo ? `<img src="${data.companyLogo}" alt="Logo syarikat">` : ''}
+                </div>
+                <div class="quotation-title">
+                    <h1>SEBUT HARGA</h1>
+                    <div class="quotation-meta">
+                        ${data.companyName ? `<p style="font-size:8pt;color:#666">${esc(data.companyName)}</p>` : ''}
+                    </div>
+                </div>
             </div>
+
+            <!-- Reference Info Row -->
+            <div class="quotation-ref-row">${refRowHTML}</div>
+
+            <!-- Parties: From / To -->
             <div class="quotation-parties">
-                <div class="party-box"><h3>Daripada:</h3><p><strong>${esc(data.companyName)}</strong></p><p>${esc(data.companyAddress).replace(/\n/g, '<br>')}</p>${data.companyPhone ? `<p>Tel: ${esc(data.companyPhone)}</p>` : ''}${data.companyEmail ? `<p>Emel: ${esc(data.companyEmail)}</p>` : ''}${data.companyWebsite ? `<p>Web: ${esc(data.companyWebsite)}</p>` : ''}${data.companyRegNo ? `<p>No. Pendaftaran: ${esc(data.companyRegNo)}</p>` : ''}${data.companyTaxNo ? `<p>No. Cukai: ${esc(data.companyTaxNo)}</p>` : ''}</div>
-                <div class="party-box"><h3>Kepada:</h3><p><strong>${esc(data.customerName)}</strong></p><p>${esc(data.customerAddress).replace(/\n/g, '<br>')}</p>${data.customerPhone ? `<p>Tel: ${esc(data.customerPhone)}</p>` : ''}${data.customerEmail ? `<p>Emel: ${esc(data.customerEmail)}</p>` : ''}</div>
+                <div class="party-box">
+                    <h3>Daripada (From)</h3>
+                    <p class="party-name"><strong>${esc(data.companyName)}</strong></p>
+                    <p>${esc(data.companyAddress).replace(/\n/g, '<br>')}</p>
+                    ${data.companyPhone ? `<p>Tel: ${esc(data.companyPhone)}</p>` : ''}
+                    ${data.companyEmail ? `<p>Emel: ${esc(data.companyEmail)}</p>` : ''}
+                    ${data.companyWebsite ? `<p>Web: ${esc(data.companyWebsite)}</p>` : ''}
+                    ${data.companyRegNo ? `<p>No. Daftar: ${esc(data.companyRegNo)}</p>` : ''}
+                    ${data.companyTaxNo ? `<p>No. Cukai: ${esc(data.companyTaxNo)}</p>` : ''}
+                </div>
+                <div class="party-box">
+                    <h3>Kepada (Bill To)</h3>
+                    <p class="party-name"><strong>${esc(data.customerName)}</strong></p>
+                    <p>${esc(data.customerAddress).replace(/\n/g, '<br>')}</p>
+                    ${data.customerPhone ? `<p>Tel: ${esc(data.customerPhone)}</p>` : ''}
+                    ${data.customerEmail ? `<p>Emel: ${esc(data.customerEmail)}</p>` : ''}
+                </div>
             </div>
-            ${data.paymentTerms ? `<p style="margin-bottom:18px"><strong>Terma Pembayaran:</strong> ${esc(data.paymentTerms)}</p>` : ''}
-            <div class="quotation-items"><table><thead><tr><th scope="col" width="5%">Bil</th><th scope="col" width="40%">Keterangan</th><th scope="col" width="10%" style="text-align:center">Kuantiti</th><th scope="col" width="20%" style="text-align:right">Harga Seunit</th><th scope="col" width="25%" style="text-align:right">Jumlah</th></tr></thead><tbody>${itemsHTML}</tbody></table></div>
+
+            <!-- Items Table -->
+            <div class="quotation-items">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:8mm;text-align:center">Bil</th>
+                            <th>Keterangan / Description</th>
+                            <th style="width:15mm;text-align:center">Qty</th>
+                            <th style="width:25mm;text-align:right">Harga Seunit</th>
+                            <th style="width:25mm;text-align:right">Jumlah (RM)</th>
+                        </tr>
+                    </thead>
+                    <tbody>${itemsHTML}</tbody>
+                </table>
+            </div>
+
+            <!-- Totals -->
             <div class="quotation-totals">
                 <div class="row"><span>Subtotal:</span><span>${this.formatCurrency(data.subtotal)}</span></div>
-                ${data.discountPercent > 0 ? `<div class="row"><span>Diskaun (${esc(String(data.discountPercent))}%):</span><span>${this.formatCurrency(data.discountAmount)}</span></div>` : ''}
-                ${data.taxPercent > 0 ? `<div class="row"><span>Cukai (${esc(String(data.taxPercent))}%):</span><span>${this.formatCurrency(data.taxAmount)}</span></div>` : ''}
-                <div class="row total"><span>Jumlah Keseluruhan:</span><span>${this.formatCurrency(data.grandTotal)}</span></div>
+                ${data.discountPercent > 0 ? `<div class="row"><span>Diskaun (${esc(String(data.discountPercent))}%):</span><span>- ${this.formatCurrency(data.discountAmount)}</span></div>` : ''}
+                ${data.taxPercent > 0 ? `<div class="row"><span>SST/Cukai (${esc(String(data.taxPercent))}%):</span><span>${this.formatCurrency(data.taxAmount)}</span></div>` : ''}
+                <div class="row total"><span>JUMLAH KESELURUHAN:</span><span>${this.formatCurrency(data.grandTotal)}</span></div>
             </div>
+            ${amountWords}
+
+            <!-- Footer: Terms + Notes + Signatures -->
             <div class="quotation-footer">
-                ${data.termsConditions ? `<div class="quotation-terms"><h3>Terma &amp; Syarat:</h3><ul>${termsList}</ul></div>` : ''}
-                ${data.notes ? `<div class="quotation-notes"><h3>Nota:</h3><p>${esc(data.notes).replace(/\n/g, '<br>')}</p></div>` : ''}
+                ${data.termsConditions ? `<div class="quotation-terms"><h3>Terma &amp; Syarat</h3><ol>${termsList}</ol></div>` : ''}
+                ${data.notes ? `<div class="quotation-notes"><h3>Nota Penting:</h3><p>${esc(data.notes).replace(/\n/g, '<br>')}</p></div>` : ''}
                 ${sigHTML}
+                <div style="text-align:center;margin-top:8mm;font-size:7pt;color:#999;border-top:0.3mm solid #e0e0e0;padding-top:3mm">
+                    Dokumen ini dijana secara digital &bull; Quotation Maker Pro v2.1 &bull; Sah tanpa tandatangan basah jika tiada pindaan
+                </div>
             </div>
         </div>`;
     }
@@ -695,27 +787,72 @@ class QuotationApp {
             return;
         }
 
-        if (!document.querySelector('.quotation-paper')) this.generatePreview();
-        await this._waitForImages();
+        if (!this.validateForm()) return;
 
         this.isProcessing = true;
         this.showLoading('Sedang menjana PDF...');
 
         try {
-            const el = document.querySelector('.quotation-paper');
             const data = this.getFormData();
-            const originalImages = el.querySelectorAll('img');
 
+            // Buat elemen tersembunyi dengan HTML & styles terkini
+            const container = document.createElement('div');
+            container.style.cssText = `
+                position: fixed;
+                left: -9999px;
+                top: 0;
+                width: 210mm;
+                background: white;
+                font-family: Arial, 'Helvetica Neue', sans-serif;
+                font-size: 9pt;
+                line-height: 1.4;
+                color: #1a1a2e;
+            `;
+            container.innerHTML = this.generateQuotationHTML(data);
+            document.body.appendChild(container);
+
+            const el = container.querySelector('.quotation-paper');
+            el.style.cssText = `
+                background: white;
+                padding: 20mm;
+                width: 210mm;
+                min-height: 297mm;
+                margin: 0;
+                color: #1a1a2e;
+                font-size: 9pt;
+                line-height: 1.4;
+                font-family: Arial, 'Helvetica Neue', sans-serif;
+                box-shadow: none;
+            `;
+
+            // Tunggu semua imej load
+            await new Promise(resolve => {
+                const imgs = el.querySelectorAll('img');
+                if (!imgs.length) { resolve(); return; }
+                let loaded = 0;
+                imgs.forEach(img => {
+                    if (img.complete && img.naturalWidth > 0) { loaded++; if (loaded === imgs.length) resolve(); }
+                    else { img.onload = img.onerror = () => { loaded++; if (loaded === imgs.length) resolve(); }; }
+                });
+            });
+
+            const originalImages = el.querySelectorAll('img');
             const opt = {
-                margin: CONFIG.PDF.MARGIN,
+                margin: [5, 5, 5, 5],
                 filename: `Quotation-${data.quotationNumber}.pdf`,
-                image: { type: CONFIG.PDF.IMAGE_TYPE, quality: CONFIG.PDF.IMAGE_QUALITY },
+                image: { type: 'jpeg', quality: 0.98 },
                 html2canvas: {
-                    scale: CONFIG.PDF.SCALE,
+                    scale: 2,
                     useCORS: true,
                     allowTaint: true,
                     logging: false,
+                    backgroundColor: '#ffffff',
                     onclone: (clonedDoc) => {
+                        const clonedPaper = clonedDoc.querySelector('.quotation-paper');
+                        if (clonedPaper) {
+                            clonedPaper.style.padding = '15mm';
+                            clonedPaper.style.boxShadow = 'none';
+                        }
                         const clonedImages = clonedDoc.querySelectorAll('.quotation-paper img');
                         clonedImages.forEach((clonedImg, i) => {
                             const original = originalImages[i];
@@ -729,24 +866,23 @@ class QuotationApp {
                                 canvas.style.width = (original.offsetWidth || original.width) + 'px';
                                 canvas.style.height = (original.offsetHeight || original.height) + 'px';
                                 canvas.className = original.className;
-                                if (clonedImg.parentNode) {
-                                    clonedImg.parentNode.replaceChild(canvas, clonedImg);
-                                }
-                            } catch (e) {
-                                console.warn('onclone image draw failed:', e);
-                            }
+                                if (clonedImg.parentNode) clonedImg.parentNode.replaceChild(canvas, clonedImg);
+                            } catch (e) { console.warn('onclone image draw failed:', e); }
                         });
                     }
                 },
-                jsPDF: { unit: CONFIG.PDF.UNIT, format: CONFIG.PDF.FORMAT, orientation: CONFIG.PDF.ORIENTATION }
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
             };
 
             await html2pdf().set(opt).from(el).save();
             this.showToast('PDF berjaya dimuat turun!', 'success');
         } catch (e) {
             console.error('PDF generation error:', e);
-            this.showToast('Gagal menjana PDF.', 'error');
+            this.showToast('Gagal menjana PDF: ' + e.message, 'error');
         } finally {
+            // Buang container sementara
+            const container = document.querySelector('div[style*="-9999px"]');
+            if (container) container.remove();
             this.hideLoading();
             this.isProcessing = false;
         }
@@ -766,9 +902,148 @@ class QuotationApp {
         }));
     }
 
-    printQuotation() { 
-        this.generatePreview(); 
-        setTimeout(() => window.print(), CONFIG.PRINT_DELAY); 
+    printQuotation() {
+        if (!this.validateForm()) return;
+        const data = this.getFormData();
+        const html = this.generateQuotationHTML(data);
+
+        // Ambil semua styles dari halaman semasa
+        const styles = Array.from(document.styleSheets)
+            .map(sheet => {
+                try {
+                    return Array.from(sheet.cssRules || []).map(r => r.cssText).join('\n');
+                } catch (e) {
+                    // Cross-origin stylesheet — gunakan link tag
+                    return sheet.href ? `@import url('${sheet.href}');` : '';
+                }
+            }).join('\n');
+
+        const printWindow = window.open('', '_blank', 'width=900,height=700,scrollbars=yes');
+        if (!printWindow) {
+            this.showToast('Pop-up disekat. Sila benarkan pop-up untuk cetak.', 'error');
+            return;
+        }
+
+        printWindow.document.write(`<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <title>Sebut Harga - ${data.quotationNumber}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Reset & base */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: white; font-family: 'Arial', 'Helvetica Neue', sans-serif; }
+
+        /* Force colors to print */
+        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+        /* A4 paper styles */
+        .quotation-paper {
+            background: white;
+            padding: 20mm;
+            width: 210mm;
+            max-width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto;
+            color: #1a1a2e;
+            font-size: 9pt;
+            line-height: 1.4;
+        }
+        @media print {
+            @page { size: A4 portrait; margin: 0; }
+            body { margin: 0; }
+            .quotation-paper { padding: 15mm; box-shadow: none; }
+        }
+
+        /* Header */
+        .quotation-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:5mm; border-bottom:0.5mm solid #1a1a2e; padding-bottom:4mm; gap:10mm; }
+        .quotation-logo { max-width:45mm; max-height:18mm; flex-shrink:0; }
+        .quotation-logo img { max-width:100%; max-height:18mm; object-fit:contain; }
+        .quotation-title { text-align:right; }
+        .quotation-title h1 { color:#1a1a2e; font-size:18pt; font-weight:700; margin-bottom:2mm; letter-spacing:0.08em; text-transform:uppercase; }
+        .quotation-meta { color:#444; font-size:8.5pt; line-height:1.5; }
+        .quotation-meta p { margin:0.5mm 0; }
+
+        /* Reference row */
+        .quotation-ref-row { display:flex; gap:5mm; margin-bottom:5mm; background:#f0f4f8; padding:2.5mm 4mm; border-radius:1mm; border:0.3mm solid #d1d9e0; }
+        .ref-item { flex:1; }
+        .ref-label { font-size:6.5pt; font-weight:700; text-transform:uppercase; color:#666; letter-spacing:0.06em; display:block; margin-bottom:0.5mm; }
+        .ref-value { font-size:8.5pt; font-weight:600; color:#1a1a2e; }
+
+        /* Parties */
+        .quotation-parties { display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-bottom:5mm; }
+        .party-box { background:#f7f9fc; padding:3mm 4mm; border-radius:1mm; border:1px solid #dde3ea; border-top:0.8mm solid #1a1a2e; }
+        .party-box h3 { color:#1a1a2e; margin-bottom:2mm; font-size:7pt; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; border-bottom:0.3mm solid #ccd3dd; padding-bottom:1mm; }
+        .party-name { font-size:9pt; font-weight:600; color:#1a1a2e; margin-bottom:1mm; }
+        .party-box p { margin:0.4mm 0; color:#444; line-height:1.4; font-size:8pt; }
+
+        /* Items table */
+        .quotation-items { margin-bottom:4mm; }
+        .quotation-items table { width:100%; border-collapse:collapse; font-size:8.5pt; }
+        .quotation-items th { background:#1a1a2e !important; color:white !important; padding:2mm 3mm; text-align:left; font-weight:600; font-size:7.5pt; text-transform:uppercase; letter-spacing:0.04em; white-space:nowrap; }
+        .quotation-items td { padding:2mm 3mm; border-bottom:0.3mm solid #e8ecf0; vertical-align:top; color:#333; }
+        .quotation-items tbody tr:nth-child(even) { background:#f8fafc; }
+        .quotation-items tbody tr:last-child td { border-bottom:0.5mm solid #1a1a2e; }
+
+        /* Totals */
+        .quotation-totals { margin-left:auto; width:65mm; margin-bottom:5mm; border:0.3mm solid #d1d9e0; border-radius:1mm; overflow:hidden; }
+        .quotation-totals .row { display:flex; justify-content:space-between; align-items:center; padding:1.5mm 3mm; border-bottom:0.3mm solid #e8ecf0; font-size:8pt; color:#333; }
+        .quotation-totals .row:last-child { border-bottom:none; }
+        .quotation-totals .row.total { background:#1a1a2e !important; color:white !important; font-size:9.5pt; font-weight:700; padding:2.5mm 3mm; }
+        .quotation-totals .row span:last-child { font-weight:600; text-align:right; }
+
+        /* Amount in words */
+        .quotation-amount-words { font-size:7.5pt; font-style:italic; color:#555; text-align:right; margin-bottom:4mm; padding:1.5mm 3mm; background:#f7f9fc; border-radius:1mm; border-left:0.8mm solid #1a1a2e; }
+
+        /* Footer */
+        .quotation-footer { margin-top:5mm; padding-top:3mm; border-top:0.3mm solid #d1d9e0; }
+        .quotation-terms { margin-bottom:4mm; }
+        .quotation-terms h3 { color:#1a1a2e; margin-bottom:2mm; font-size:7.5pt; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; }
+        .quotation-terms ol { margin-left:5mm; color:#444; font-size:7.5pt; line-height:1.5; }
+        .quotation-terms li { margin-bottom:0.5mm; }
+        .quotation-notes { background:#fffbeb; padding:2.5mm 3mm; border-radius:1mm; border-left:0.8mm solid #d97706; margin-bottom:4mm; }
+        .quotation-notes h3 { color:#92400e; margin-bottom:1.5mm; font-size:7.5pt; font-weight:700; }
+        .quotation-notes p { color:#78350f; margin:0; font-size:7.5pt; line-height:1.4; }
+
+        /* Signature */
+        .quotation-signature { margin-top:8mm; display:grid; grid-template-columns:1fr 1fr; gap:10mm; }
+        .signature-preview-box { text-align:center; }
+        .signature-preview-line { border-top:0.3mm solid #333; margin-top:15mm; padding-top:2mm; font-size:7.5pt; color:#333; text-align:left; }
+        .signature-preview-line p { margin:0.3mm 0; }
+        .sig-img { max-height:15mm; max-width:40mm; display:block; margin:0 auto 2mm; }
+
+        /* party-name for p tags */
+        p.party-name { font-size:9pt; font-weight:600; }
+    </style>
+</head>
+<body>
+    ${html}
+    <script>
+        window.onload = function() {
+            // Tunggu imej load
+            var images = document.querySelectorAll('img');
+            var loaded = 0;
+            if (images.length === 0) {
+                window.print();
+                return;
+            }
+            images.forEach(function(img) {
+                if (img.complete) {
+                    loaded++;
+                    if (loaded === images.length) window.print();
+                } else {
+                    img.onload = img.onerror = function() {
+                        loaded++;
+                        if (loaded === images.length) window.print();
+                    };
+                }
+            });
+        };
+    <\/script>
+</body>
+</html>`);
+        printWindow.document.close();
     }
 
     /* ---------- Save / Load ---------- */
