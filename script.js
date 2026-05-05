@@ -502,7 +502,68 @@ class QuotationApp {
                 this.itemCounter++;
                 const row = document.createElement('tr');
                 row.id = `item-${this.itemCounter}`;
-                row.innerHTML = `<td>${this.itemCounter}</td><td><input type="text" class="item-desc" value="${this._esc(it.description)}" required></td><td><input type="number" class="item-qty" value="${it.quantity}" min="1" step="1" required></td><td><input type="number" class="item-price" value="${it.price}" min="0" step="0.01" required></td><td><span class="item-total">${this.formatCurrency(it.total)}</span></td><td><button type="button" class="btn btn-sm btn-danger" onclick="app.removeItem(this)"><i data-lucide="trash-2"></i> Padam</button></td>`;
+                // SECURITY FIX: Use DOM methods instead of innerHTML with user data
+                const descInput = document.createElement('input');
+                descInput.type = 'text';
+                descInput.className = 'item-desc';
+                descInput.value = it.description ?? '';
+                descInput.setAttribute('required', '');
+                descInput.setAttribute('aria-label', 'Keterangan item');
+                
+                const qtyInput = document.createElement('input');
+                qtyInput.type = 'number';
+                qtyInput.className = 'item-qty';
+                qtyInput.value = it.quantity ?? 1;
+                qtyInput.min = '1';
+                qtyInput.step = '1';
+                qtyInput.setAttribute('required', '');
+                qtyInput.setAttribute('aria-label', 'Kuantiti item');
+                
+                const priceInput = document.createElement('input');
+                priceInput.type = 'number';
+                priceInput.className = 'item-price';
+                priceInput.value = it.price ?? 0;
+                priceInput.min = '0';
+                priceInput.step = '0.01';
+                priceInput.setAttribute('required', '');
+                priceInput.setAttribute('aria-label', 'Harga seunit item');
+                
+                const totalSpan = document.createElement('span');
+                totalSpan.className = 'item-total';
+                totalSpan.textContent = this.formatCurrency(it.total ?? 0);
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.className = 'btn btn-sm btn-danger';
+                deleteBtn.setAttribute('onclick', 'app.removeItem(this)');
+                deleteBtn.setAttribute('aria-label', 'Padam item');
+                deleteBtn.innerHTML = '<i data-lucide="trash-2"></i> Padam';
+                
+                const numCell = document.createElement('td');
+                numCell.textContent = this.itemCounter;
+                
+                const descCell = document.createElement('td');
+                descCell.appendChild(descInput);
+                
+                const qtyCell = document.createElement('td');
+                qtyCell.appendChild(qtyInput);
+                
+                const priceCell = document.createElement('td');
+                priceCell.appendChild(priceInput);
+                
+                const totalCell = document.createElement('td');
+                totalCell.appendChild(totalSpan);
+                
+                const actionCell = document.createElement('td');
+                actionCell.appendChild(deleteBtn);
+                
+                row.appendChild(numCell);
+                row.appendChild(descCell);
+                row.appendChild(qtyCell);
+                row.appendChild(priceCell);
+                row.appendChild(totalCell);
+                row.appendChild(actionCell);
+                
                 row.dataset.total = (it.total || 0).toFixed(2);
                 this.dom.itemsBody.appendChild(row);
             });
@@ -511,8 +572,50 @@ class QuotationApp {
         if (window.lucide) lucide.createIcons();
     }
 
+    /**
+     * Escape HTML special characters to prevent XSS attacks.
+     * @param {string|null|undefined} str - String to escape
+     * @returns {string} Escaped HTML-safe string
+     */
     _esc(str) {
-        return String(str ?? '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&/g, '&amp;');
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#x27;');
+    }
+
+    /**
+     * Create a DOM element with attributes and children
+     * @param {string} tag - HTML tag name
+     * @param {Object} [attrs={}] - Attributes to set
+     * @param {(Node|string)[]} [children=[]] - Child nodes or text
+     * @returns {HTMLElement} Created element
+     */
+    _createEl(tag, attrs = {}, children = []) {
+        const el = document.createElement(tag);
+        Object.entries(attrs).forEach(([key, val]) => {
+            if (key === 'className') {
+                el.className = val;
+            } else if (key.startsWith('on') && typeof val === 'function') {
+                el.addEventListener(key.slice(2).toLowerCase(), val);
+            } else if (key === 'textContent') {
+                el.textContent = val;
+            } else if (key === 'innerHTML') {
+                el.innerHTML = val;
+            } else {
+                el.setAttribute(key, val);
+            }
+        });
+        children.forEach(child => {
+            if (typeof child === 'string') {
+                el.appendChild(document.createTextNode(child));
+            } else if (child instanceof Node) {
+                el.appendChild(child);
+            }
+        });
+        return el;
     }
 
     resetForm() {
@@ -586,37 +689,100 @@ class QuotationApp {
             this.showToast('Sedang memproses, sila tunggu...', 'warning');
             return;
         }
-        
-        if (typeof html2pdf === 'undefined') { 
-            this.showToast('Pustaka PDF belum dimuatkan. Guna butang Cetak.', 'warning'); 
-            return; 
+
+        if (typeof html2pdf === 'undefined') {
+            this.showToast('Pustaka PDF belum dimuatkan. Guna butang Cetak.', 'warning');
+            return;
         }
-        
+
         if (!document.querySelector('.quotation-paper')) this.generatePreview();
-        await new Promise(r => setTimeout(r, CONFIG.PDF_RENDER_DELAY));
-        
+        await this._waitForImages();
+
         this.isProcessing = true;
         this.showLoading('Sedang menjana PDF...');
-        
-        const data = this.getFormData();
-        const opt = { 
-            margin: CONFIG.PDF.MARGIN, 
-            filename: `Quotation-${data.quotationNumber}.pdf`, 
-            image: { type: CONFIG.PDF.IMAGE_TYPE, quality: CONFIG.PDF.IMAGE_QUALITY }, 
-            html2canvas: { scale: CONFIG.PDF.SCALE, useCORS: true, logging: false }, 
-            jsPDF: { unit: CONFIG.PDF.UNIT, format: CONFIG.PDF.FORMAT, orientation: CONFIG.PDF.ORIENTATION } 
-        };
-        
+
         try {
             const el = document.querySelector('.quotation-paper');
+            const originals = await this._convertImagesToCanvas(el);
+
+            const data = this.getFormData();
+            const opt = {
+                margin: CONFIG.PDF.MARGIN,
+                filename: `Quotation-${data.quotationNumber}.pdf`,
+                image: { type: CONFIG.PDF.IMAGE_TYPE, quality: CONFIG.PDF.IMAGE_QUALITY },
+                html2canvas: { scale: CONFIG.PDF.SCALE, useCORS: true, allowTaint: true, logging: false },
+                jsPDF: { unit: CONFIG.PDF.UNIT, format: CONFIG.PDF.FORMAT, orientation: CONFIG.PDF.ORIENTATION }
+            };
+
             await html2pdf().set(opt).from(el).save();
             this.showToast('PDF berjaya dimuat turun!', 'success');
-        } catch (e) { 
-            console.error('PDF generation error:', e); 
-            this.showToast('Gagal menjana PDF.', 'error'); 
-        } finally { 
+
+            this._restoreImages(originals);
+        } catch (e) {
+            console.error('PDF generation error:', e);
+            this.showToast('Gagal menjana PDF.', 'error');
+        } finally {
             this.hideLoading();
             this.isProcessing = false;
+        }
+    }
+
+    _waitForImages() {
+        const el = document.querySelector('.quotation-paper');
+        if (!el) return Promise.resolve();
+        const images = el.querySelectorAll('img');
+        if (!images.length) return Promise.resolve();
+        return Promise.all(Array.from(images).map(img => {
+            if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+            return new Promise(resolve => {
+                img.onload = resolve;
+                img.onerror = resolve;
+            });
+        }));
+    }
+
+    async _convertImagesToCanvas(container) {
+        const images = container.querySelectorAll('img');
+        const originals = [];
+        for (const img of images) {
+            if (!img.src) continue;
+            originals.push({ element: img, parent: img.parentNode, nextSibling: img.nextSibling, src: img.src });
+            try {
+                const canvas = await this._drawImageToCanvas(img);
+                if (canvas) img.parentNode.replaceChild(canvas, img);
+            } catch (e) { console.error('Image conversion error:', e); }
+        }
+        return originals;
+    }
+
+    _drawImageToCanvas(img) {
+        return new Promise(resolve => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const w = img.naturalWidth || img.offsetWidth || 200;
+            const h = img.naturalHeight || img.offsetHeight || 100;
+            canvas.width = w;
+            canvas.height = h;
+            canvas.style.width = (img.offsetWidth || img.width || 200) + 'px';
+            canvas.style.height = (img.offsetHeight || img.height || 100) + 'px';
+            canvas.className = img.className;
+            const tempImg = new Image();
+            tempImg.crossOrigin = 'anonymous';
+            tempImg.onload = () => { ctx.drawImage(tempImg, 0, 0, w, h); resolve(canvas); };
+            tempImg.onerror = () => resolve(null);
+            tempImg.src = img.src;
+        });
+    }
+
+    _restoreImages(originals) {
+        for (const { element, parent, nextSibling } of originals) {
+            try {
+                if (nextSibling && nextSibling.parentNode === parent) {
+                    parent.insertBefore(element, nextSibling);
+                } else {
+                    parent.appendChild(element);
+                }
+            } catch (e) { /* already restored */ }
         }
     }
 
