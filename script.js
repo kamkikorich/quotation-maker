@@ -703,21 +703,46 @@ class QuotationApp {
 
         try {
             const el = document.querySelector('.quotation-paper');
-            const originals = await this._convertImagesToCanvas(el);
-
             const data = this.getFormData();
+            const originalImages = el.querySelectorAll('img');
+
             const opt = {
                 margin: CONFIG.PDF.MARGIN,
                 filename: `Quotation-${data.quotationNumber}.pdf`,
                 image: { type: CONFIG.PDF.IMAGE_TYPE, quality: CONFIG.PDF.IMAGE_QUALITY },
-                html2canvas: { scale: CONFIG.PDF.SCALE, useCORS: true, allowTaint: true, logging: false },
+                html2canvas: {
+                    scale: CONFIG.PDF.SCALE,
+                    useCORS: true,
+                    allowTaint: true,
+                    logging: false,
+                    onclone: (clonedDoc) => {
+                        const clonedImages = clonedDoc.querySelectorAll('.quotation-paper img');
+                        clonedImages.forEach((clonedImg, i) => {
+                            const original = originalImages[i];
+                            if (!original || !original.complete || original.naturalWidth === 0) return;
+                            try {
+                                const canvas = clonedDoc.createElement('canvas');
+                                canvas.width = original.naturalWidth;
+                                canvas.height = original.naturalHeight;
+                                const ctx = canvas.getContext('2d');
+                                ctx.drawImage(original, 0, 0);
+                                canvas.style.width = (original.offsetWidth || original.width) + 'px';
+                                canvas.style.height = (original.offsetHeight || original.height) + 'px';
+                                canvas.className = original.className;
+                                if (clonedImg.parentNode) {
+                                    clonedImg.parentNode.replaceChild(canvas, clonedImg);
+                                }
+                            } catch (e) {
+                                console.warn('onclone image draw failed:', e);
+                            }
+                        });
+                    }
+                },
                 jsPDF: { unit: CONFIG.PDF.UNIT, format: CONFIG.PDF.FORMAT, orientation: CONFIG.PDF.ORIENTATION }
             };
 
             await html2pdf().set(opt).from(el).save();
             this.showToast('PDF berjaya dimuat turun!', 'success');
-
-            this._restoreImages(originals);
         } catch (e) {
             console.error('PDF generation error:', e);
             this.showToast('Gagal menjana PDF.', 'error');
@@ -739,51 +764,6 @@ class QuotationApp {
                 img.onerror = resolve;
             });
         }));
-    }
-
-    async _convertImagesToCanvas(container) {
-        const images = container.querySelectorAll('img');
-        const originals = [];
-        for (const img of images) {
-            if (!img.src) continue;
-            originals.push({ element: img, parent: img.parentNode, nextSibling: img.nextSibling, src: img.src });
-            try {
-                const canvas = await this._drawImageToCanvas(img);
-                if (canvas) img.parentNode.replaceChild(canvas, img);
-            } catch (e) { console.error('Image conversion error:', e); }
-        }
-        return originals;
-    }
-
-    _drawImageToCanvas(img) {
-        return new Promise(resolve => {
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            const w = img.naturalWidth || img.offsetWidth || 200;
-            const h = img.naturalHeight || img.offsetHeight || 100;
-            canvas.width = w;
-            canvas.height = h;
-            canvas.style.width = (img.offsetWidth || img.width || 200) + 'px';
-            canvas.style.height = (img.offsetHeight || img.height || 100) + 'px';
-            canvas.className = img.className;
-            const tempImg = new Image();
-            tempImg.crossOrigin = 'anonymous';
-            tempImg.onload = () => { ctx.drawImage(tempImg, 0, 0, w, h); resolve(canvas); };
-            tempImg.onerror = () => resolve(null);
-            tempImg.src = img.src;
-        });
-    }
-
-    _restoreImages(originals) {
-        for (const { element, parent, nextSibling } of originals) {
-            try {
-                if (nextSibling && nextSibling.parentNode === parent) {
-                    parent.insertBefore(element, nextSibling);
-                } else {
-                    parent.appendChild(element);
-                }
-            } catch (e) { /* already restored */ }
-        }
     }
 
     printQuotation() { 

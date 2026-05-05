@@ -74,12 +74,35 @@ class PDFExporter {
                     scale: this.config.scale,
                     useCORS: true,
                     allowTaint: true,
-                    logging: false
+                    logging: false,
+                    onclone: (clonedDoc) => {
+                        const originalImages = element.querySelectorAll('img');
+                        const clonedImages = clonedDoc.querySelectorAll('img');
+                        clonedImages.forEach((clonedImg, i) => {
+                            const original = originalImages[i];
+                            if (!original || !original.complete || original.naturalWidth === 0) return;
+                            try {
+                                const canvas = clonedDoc.createElement('canvas');
+                                canvas.width = original.naturalWidth;
+                                canvas.height = original.naturalHeight;
+                                const ctx = canvas.getContext('2d');
+                                ctx.drawImage(original, 0, 0);
+                                canvas.style.width = (original.offsetWidth || original.width) + 'px';
+                                canvas.style.height = (original.offsetHeight || original.height) + 'px';
+                                canvas.className = original.className;
+                                if (clonedImg.parentNode) {
+                                    clonedImg.parentNode.replaceChild(canvas, clonedImg);
+                                }
+                            } catch (e) {
+                                console.warn('onclone image draw failed:', e);
+                            }
+                        });
+                    }
                 },
-                jsPDF: { 
-                    unit: this.config.unit, 
-                    format: this.config.format, 
-                    orientation: this.config.orientation 
+                jsPDF: {
+                    unit: this.config.unit,
+                    format: this.config.format,
+                    orientation: this.config.orientation
                 }
             };
 
